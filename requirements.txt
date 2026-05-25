@@ -1,0 +1,14 @@
+# SamAgent — Dépendances Python
+# stdlib (hashlib, hmac, uuid, threading, json, os, sys, getpass, datetime, smtplib) = pas besoin de pip
+
+# Web framework
+flask>=3.0.0
+
+# WSGI server
+gunicorn>=21.0.0
+
+# HTTP client (appels API providers + local Ollama/LM Studio/vLLM)
+requests>=2.31.0
+
+# Chiffrement vault (AES-256-GCM)
+cryptography>=42.0.0

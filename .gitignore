@@ -1,0 +1,45 @@
+# Coffre chiffré
+.vault/
+
+# Secrets
+.env
+
+# Base de données utilisateurs
+core/users.db
+
+# Cache Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Environnement virtuel
+venv/
+
+# Logs
+logs/
+*.log
+
+# Historique conversations (contient des données privées)
+historique/
+*.md.save
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Documentation privée
+README_PRIVE.md
+docs/
+
+# Scripts sensibles
+/scripts/
+setup.py
+
+# Scripts de lancement (spécifiques au serveur)
+start_cli.sh
+start_webui.sh
+stop.sh
