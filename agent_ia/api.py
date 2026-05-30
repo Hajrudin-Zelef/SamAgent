@@ -7,6 +7,8 @@ def build_headers(api_key, provider_name):
     if provider_name == "OpenRouter":
         h["HTTP-Referer"] = "https://mediatec.ci"
         h["X-Title"] = "MEDIATEC Agent IA"
+    if provider_name == "FreeLLMAPI":
+        h["ngrok-skip-browser-warning"] = "true"
     return h
 
 

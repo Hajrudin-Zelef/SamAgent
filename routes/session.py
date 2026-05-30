@@ -141,6 +141,8 @@ def api_stream():
 
         url     = PROVIDERS[provider]["url"]
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        if provider == "freellm":
+            headers["ngrok-skip-browser-warning"] = "true"
         if provider == "openrouter":
             headers["HTTP-Referer"] = "https://mediatec.ci"
             headers["X-Title"]      = "MEDIATEC Agent IA"
