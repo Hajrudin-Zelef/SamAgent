@@ -1,5 +1,5 @@
 import os, sys, getpass
-from .crypto import load_secrets, SECRETS_FILE
+from .crypto import load as load_secrets, SECRETS_FILE
 from .ui import c
 
 

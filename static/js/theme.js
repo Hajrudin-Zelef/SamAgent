@@ -6,6 +6,7 @@ function toggleTheme() {
   hl.href = darkMode
     ? "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css"
     : "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css";
+  applyTheme(activeTheme);
 }
 
 // ── THEME PICKER ───────────────────────────────────────────────
@@ -20,6 +21,11 @@ const THEMES = [
   { id:"gris",   name:"Gris",     accent:"#94a3b8", accent2:"#b0bec5", accent3:"#cfd8dc", teal:"#94a3b8", teal2:"#b0bec5", swatch:"#94a3b8" },
 ];
 let activeTheme = THEMES[0];
+
+function hexToRgb(hex) {
+  const v = parseInt(hex.slice(1), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
 
 function buildPalette() {
   const grid = document.getElementById("palette-grid");
@@ -37,15 +43,43 @@ function buildPalette() {
 function applyTheme(t) {
   activeTheme = t;
   const r = document.documentElement;
-  r.style.setProperty("--accent",  t.accent);
-  r.style.setProperty("--accent2", t.accent2);
-  r.style.setProperty("--accent3", t.accent3);
-  r.style.setProperty("--teal",    t.teal);
-  r.style.setProperty("--teal2",   t.teal2);
+  const [ar, ag, ab] = hexToRgb(t.accent);
+  const [tr, tg, tb] = hexToRgb(t.teal);
+  const isLight = document.body.classList.contains("light");
+
+  r.style.setProperty("--accent",    t.accent);
+  r.style.setProperty("--accent2",   t.accent2);
+  r.style.setProperty("--accent3",   t.accent3);
+  r.style.setProperty("--teal",      t.teal);
+  r.style.setProperty("--teal2",     t.teal2);
+  r.style.setProperty("--accent-rgb", `${ar},${ag},${ab}`);
+  r.style.setProperty("--teal-rgb",   `${tr},${tg},${tb}`);
+
+  // Borders adapt per mode — dark = accent-tinted, light = neutral
+  if (isLight) {
+    r.style.setProperty("--border",  "rgba(0,0,0,0.07)");
+    r.style.setProperty("--border2", "rgba(0,0,0,0.12)");
+    r.style.setProperty("--border3", "rgba(0,0,0,0.20)");
+    r.style.setProperty("--user-glow", `rgba(${ar},${ag},${ab},0.08)`);
+    r.style.setProperty("--ai-glow",   `rgba(${ar},${ag},${ab},0.05)`);
+  } else {
+    r.style.setProperty("--border",  `rgba(${ar},${ag},${ab},0.10)`);
+    r.style.setProperty("--border2", `rgba(${ar},${ag},${ab},0.20)`);
+    r.style.setProperty("--border3", `rgba(${ar},${ag},${ab},0.35)`);
+    r.style.setProperty("--user-glow", `rgba(${ar},${ag},${ab},0.18)`);
+    r.style.setProperty("--ai-glow",   `rgba(${ar},${ag},${ab},0.09)`);
+  }
+  r.style.setProperty("--glow-accent", `0 0 20px rgba(${ar},${ag},${ab},0.6), 0 0 80px rgba(${ar},${ag},${ab},0.25)`);
+  r.style.setProperty("--glow-teal",   `0 0 20px rgba(${tr},${tg},${tb},0.5), 0 0 80px rgba(${tr},${tg},${tb},0.2)`);
+  r.style.setProperty("--scanline", `repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(${ar},${ag},${ab},0.015) 2px,rgba(${ar},${ag},${ab},0.015) 4px)`);
+
   updatePreviewDot();
   document.querySelectorAll(".palette-item").forEach(el => {
     el.classList.toggle("active", el.dataset.id === t.id);
   });
+  // Sync PWA theme-color meta tag
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = t.accent;
   try { localStorage.setItem("mt_theme", t.id); } catch(e){}
   closePalette();
 }

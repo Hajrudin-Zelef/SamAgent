@@ -3,9 +3,8 @@ from datetime import datetime
 import requests as req
 from flask import Blueprint, request, jsonify, session, Response
 
-from core.config import PROVIDERS, HISTORY_DIR, get_sess, set_sess, SESSIONS, SESSIONS_LOCK
-from core.crypto_utils import load_secrets, save_secrets
-from core.config import SECRETS_FILE
+from core.config import PROVIDERS, HISTORY_DIR, SECRETS_FILE, get_sess, set_sess, SESSIONS, SESSIONS_LOCK
+from core.crypto_utils import load_secrets
 
 session_bp = Blueprint("session", __name__)
 
@@ -86,6 +85,9 @@ def api_stream():
                 )
                 messages[user_idx]["content"] = prefix + "\n\n" + messages[user_idx]["content"]
 
+        if provider not in PROVIDERS:
+            yield "data: " + json.dumps({"error": f"Provider '{provider}' inconnu."}) + "\n\n"
+            return
         is_local = PROVIDERS[provider]["local"]
 
         if is_local:
@@ -155,30 +157,70 @@ def api_stream():
             "max_tokens":  2048,
             "stream":      True,
         }
-        try:
-            with req.post(url, headers=headers, json=payload, stream=True, timeout=90) as r:
-                r.raise_for_status()
-                for line in r.iter_lines():
-                    if line:
-                        line = line.decode("utf-8")
-                        if line.startswith("data: "):
-                            d = line[6:]
-                            if d.strip() == "[DONE]":
-                                yield "data: [DONE]\n\n"; break
-                            try:
-                                chunk   = json.loads(d)
-                                content = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
-                                if content:
-                                    yield "data: " + json.dumps({"content": content}) + "\n\n"
-                            except Exception:
-                                pass
-        except req.exceptions.HTTPError as e:
-            code = e.response.status_code
-            try:   msg = e.response.json().get("error", {}).get("message", str(e))
-            except: msg = str(e)
-            yield "data: " + json.dumps({"error": f"HTTP {code} — {msg}"}) + "\n\n"
-        except Exception as e:
-            yield "data: " + json.dumps({"error": str(e)}) + "\n\n"
+        NO_KNOW = ("je ne sais pas", "je n'ai pas", "pas d'information",
+                   "mes connaissances", "i don't know", "i'm not sure",
+                   "connaissance", "coupure", "cutoff")
+
+        def _stream_api(msgs):
+            full = ""
+            try:
+                with req.post(url, headers=headers, json={**payload, "messages": msgs}, stream=True, timeout=90) as r:
+                    r.raise_for_status()
+                    for line in r.iter_lines():
+                        if line:
+                            line = line.decode("utf-8")
+                            if line.startswith("data: "):
+                                d = line[6:]
+                                if d.strip() == "[DONE]":
+                                    break
+                                try:
+                                    chunk = json.loads(d)
+                                    c2 = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                                    if c2:
+                                        full += c2
+                                except Exception:
+                                    pass
+            except req.exceptions.HTTPError as e:
+                code = e.response.status_code
+                try:   msg = e.response.json().get("error", {}).get("message", str(e))
+                except: msg = str(e)
+                return None, f"HTTP {code} — {msg}"
+            except Exception as e:
+                return None, str(e)
+            return full, None
+
+        first_response, err = _stream_api(messages)
+        if err:
+            yield "data: " + json.dumps({"error": err}) + "\n\n"
+            return
+
+        if first_response and any(k in first_response.lower() for k in NO_KNOW):
+            yield "data: " + json.dumps({"content": first_response}) + "\n\n"
+            yield "data: " + json.dumps({"content": "\n\n🔍 *Recherche web en cours...*\n\n"}) + "\n\n"
+            try:
+                from agent_ia.search import web_search
+                results = web_search(messages[-1].get("content", ""))
+                if results:
+                    user_q = messages[-1].get("content", "")
+                    injected = (
+                        f"L'utilisateur a demandé : {user_q}\n\n"
+                        f"Voici des résultats web récents :\n{results}\n\n"
+                        "Réponds en te basant sur ces résultats."
+                    )
+                    msgs2 = messages[:-1] + [{"role": "user", "content": injected}]
+                    second_response, err2 = _stream_api(msgs2)
+                    if err2:
+                        yield "data: " + json.dumps({"error": err2}) + "\n\n"
+                        return
+                    if second_response:
+                        yield "data: " + json.dumps({"content": second_response}) + "\n\n"
+            except Exception as e:
+                yield "data: " + json.dumps({"content": f"[Search erreur: {e}]"}) + "\n\n"
+        else:
+            if first_response:
+                yield "data: " + json.dumps({"content": first_response}) + "\n\n"
+
+        yield "data: [DONE]\n\n"
 
     return Response(generate(), mimetype="text/event-stream",
                     headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

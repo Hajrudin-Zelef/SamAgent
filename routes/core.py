@@ -1,7 +1,7 @@
 import json, sqlite3
-from flask import Blueprint, request, jsonify, render_template, session, send_from_directory
+from flask import Blueprint, jsonify, render_template, session, send_from_directory
 
-from core.config import PROVIDERS, SYSTEM_PROMPTS, get_sess, set_sess
+from core.config import PROVIDERS, SYSTEM_PROMPTS, get_sess
 from core.auth import DB_FILE
 
 core_bp = Blueprint("core", __name__)

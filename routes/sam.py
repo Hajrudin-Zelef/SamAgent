@@ -19,6 +19,8 @@ def sam_skills():
     sid, err = _sam_auth()
     if err: return err
     skills_dir = os.path.join(SAM_DIR, "skills")
+    if not os.path.isdir(skills_dir):
+        return jsonify({"skills": [], "active": None})
     skills = []
     for fname in sorted(os.listdir(skills_dir)):
         if fname.endswith(".txt"):
@@ -29,7 +31,8 @@ def sam_skills():
                 with open(fpath, "r", encoding="utf-8") as f:
                     cached = f.read()
                 sam_cache_set(rel, cached)
-            first_line = cached.splitlines()[0].strip().lstrip("# ")
+            lines_cached = cached.splitlines()
+            first_line = lines_cached[0].strip().lstrip("# ") if lines_cached else ""
             nom = fname.replace(".txt", "")
             skills.append({"nom": nom, "description": first_line})
     active = get_sess(sid).get("sam_skill")

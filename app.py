@@ -33,8 +33,13 @@ app.config["SESSION_USE_SIGNER"]  = True
 app.config["SESSION_KEY_PREFIX"]  = "samagent:"
 Session(app)
 
-app.secret_key = bytes.fromhex(os.environ["FLASK_SECRET"])
+app.secret_key = bytes.fromhex(os.environ.get("FLASK_SECRET", "")) or os.urandom(32)
 app.permanent_session_lifetime = timedelta(days=30)
+
+# If no FLASK_SECRET is set, warn that sessions will reset on restart
+if not os.environ.get("FLASK_SECRET"):
+    import warnings
+    warnings.warn("FLASK_SECRET not set in environment. Using random key — sessions invalidated on restart.")
 
 # ── Blueprints ─────────────────────────────────────────────────────────────────
 app.register_blueprint(core_bp)

@@ -1,11 +1,19 @@
-const CACHE = 'samagent-v1';
+const CACHE = 'samagent-v4';
 const STATIC = [
   '/',
   '/static/css/style.css',
-  '/static/js/app.js',
-  '/static/img/logo.png',
-  '/static/img/icon-192.png',
-  '/static/img/icon-512.png',
+  '/static/js/ui.js',
+  '/static/js/chat.js',
+  '/static/js/auth.js',
+  '/static/js/convs.js',
+  '/static/js/main.js',
+  '/static/js/providers.js',
+  '/static/js/theme.js',
+  '/static/js/vendor/marked.min.js',
+  '/static/js/vendor/highlight.min.js',
+  '/static/img/logo.svg',
+  '/static/img/logo.svg',
+  '/static/img/logo.svg',
   '/static/manifest.json'
 ];
 
@@ -26,7 +34,6 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  // API calls : network only
   if (e.request.url.includes('/api/')) return;
   e.respondWith(
     fetch(e.request)

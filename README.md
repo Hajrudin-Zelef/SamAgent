@@ -1,15 +1,14 @@
 <div align="center">
   <img src="static/img/logo.png" alt="SamAgent Logo" width="120">
-  
+
   # 🤖 SamAgent
-  
   ### Agent IA multi-providers • CLI & WebUI
-  
+
   [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python)](https://python.org)
   [![Flask](https://img.shields.io/badge/Flask-3.0%2B-black?logo=flask)](https://flask.palletsprojects.com)
   [![License](https://img.shields.io/badge/License-Proprietary-red)]()
   [![Status](https://img.shields.io/badge/Status-Production%20Ready-brightgreen)]()
-  
+
   <p><em>by <strong>Marexsoft Corporation</strong></em></p>
 </div>
 
@@ -33,6 +32,7 @@
 | **Groq** | Cloud (gratuit) | Llama 3.1/3.3, Mixtral, Gemma2, DeepSeek R1 |
 | **OpenRouter** | Cloud | GPT-4o Mini, Gemini Flash, Qwen3 235B, Llama 405B |
 | **DeepSeek** | Cloud | DeepSeek V3, R1, V4 Flash/Pro |
+| **FreeLLMAPI** | Cloud (agrégateur) | 50+ modèles : Llama 4, Qwen3, Gemma 4, Nemotron, DeepSeek V4, Kimi K2, GPT-OSS, Mistral Large 3... |
 | **Local** | Local | Ollama, LM Studio, vLLM |
 
 ### 🎯 Profils IA spécialisés
@@ -49,21 +49,34 @@
 - Mode sombre/clair avec palettes de couleurs personnalisables
 - Rendu Markdown avec coloration syntaxique (highlight.js)
 - PWA — Installation sur mobile/desktop
-- Gestions des conversations (historique, sauvegarde, effacement)
+- Interface responsive (mobile, tablette, desktop)
+- Session persistante — pas de reconnexion à chaque actualisation
+- Gestion des conversations (historique, sauvegarde, effacement)
 
 ### 💻 Mode CLI (Terminal)
 
 - Interface terminal riche avec couleurs
 - Streaming des réponses en temps réel
 - Commandes : /help, /clear, /model, /provider, /profil, /save, /credits, /info
-- Fallback automatique en cascade (Provider -> Groq -> DeepSeek)
+- Fallback automatique en cascade (Provider → Groq → DeepSeek)
 
 ### 🔒 Sécurité
 
 - **Coffre AES-256-GCM** avec dérivation PBKDF2-SHA256 (400 000 itérations)
-- Sessions Redis chiffrées
-- Authentification email avec vérification par lien magique
-- Secrets Flask en hexadécimal (environnement)
+- Sessions Flask avec clé secrète fixe (pas de déconnexion au redémarrage)
+- Authentification par mot de passe coffre
+
+### ⚙️ Gestion du coffre (setup.py)
+
+Le script `setup.py` propose un menu interactif complet au lancement :
+
+- **1.** Ajouter / Modifier une clé API
+- **2.** Supprimer une clé API
+- **3.** Voir les clés enregistrées (masquées)
+- **4.** Changer le mot de passe du coffre
+- **5.** Remplacer le coffre (reset complet)
+- **6.** Changer l'email SMTP maître
+- **0.** Quitter
 
 ---
 
@@ -72,23 +85,29 @@
 ### Prérequis
 
 - Python 3.10+
-- Redis (pour les sessions)
 - Clés API (optionnel — le mode local fonctionne sans)
 
 ### Installation
 
-    git clone https://github.com/votre-repo/SamAgent.git
-    cd SamAgent
-    pip install -r requirements.txt
+```bash
+git clone https://github.com/votre-repo/SamAgent.git
+cd SamAgent
+pip install -r requirements.txt
+python3 setup.py
+```
 
 ### Lancement WebUI
 
-    ./start_webui.sh
-    # -> http://localhost:5000
+```bash
+./start_webui.sh
+# -> http://localhost:5000
+```
 
 ### Lancement CLI
 
-    ./start_cli.sh
+```bash
+./start_cli.sh
+```
 
 ---
 
@@ -99,7 +118,6 @@
 | Backend | Python • Flask 3 • Gunicorn |
 | Frontend | HTML5 • CSS3 • Vanilla JS |
 | Markdown | marked.js • highlight.js |
-| Sessions | Redis • Flask-Session |
 | Crypto | AES-256-GCM • PBKDF2-SHA256 |
 | Fonts | Geist (400/600/700) |
 
@@ -108,8 +126,7 @@
 ## 📄 Licence
 
 **Propriétaire** — Tous droits réservés © Marexsoft Corporation.
-
-Ce logiciel est la propriété exclusive de Marexsoft Corporation.  
+Ce logiciel est la propriété exclusive de Marexsoft Corporation.
 Aucune utilisation, reproduction ou distribution n'est autorisée sans accord préalable.
 
 ---

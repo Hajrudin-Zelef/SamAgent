@@ -9,6 +9,7 @@ function quickPrompt(text) {
 }
 
 let currentAbort = null;
+let messageQueue = [];
 
 function setSendBtn(isStreaming) {
   const btn = document.getElementById("send-btn");
@@ -34,14 +35,22 @@ async function sendMessage() {
     const handled = await samHandleCommand(rawText);
     if (handled) { inputEl.value = ""; return; }
   }
-  if (streaming) return;
-  const inp = document.getElementById("user-input");
-  const text = inp.value.trim();
+  const text = inputEl.value.trim();
   if (!text) return;
+
+  // While streaming: queue the message instead of blocking
+  if (streaming) {
+    messageQueue.push(text);
+    inputEl.value = ""; inputEl.style.height = "24px";
+    // Show a visual indicator that messages are queued
+    showQueuedIndicator();
+    return;
+  }
+
   const conv = getConv();
   if (!conv) return;
 
-  inp.value = ""; inp.style.height = "24px";
+  inputEl.value = ""; inputEl.style.height = "24px";
   conv.messages.push({role:"user", content:text});
   if (conv.title==="Nouvelle conversation" && text.length>3)
     conv.title = text.slice(0,42) + (text.length>42?"…":"");
@@ -154,6 +163,7 @@ async function sendMessage() {
     streaming = false;
     currentAbort = null;
     setSendBtn(false);
+    clearQueuedIndicator();
   }
 
   if (fullText) {
@@ -169,6 +179,41 @@ async function sendMessage() {
       b.innerHTML = `<span style="color:var(--text3);font-size:.85rem;font-style:italic">— Arrêté —</span> <button class=\"retry-btn\" onclick=\"retryLast()\">↻ Réessayer</button>`;
     }
   }
+
+  // Flush message queue: send next queued message
+  if (messageQueue.length > 0) {
+    const nextText = messageQueue.shift();
+    document.getElementById("user-input").value = nextText;
+    // Need to bypass the streaming guard — queue is flushed only after streaming=false
+    setTimeout(() => sendMessage(), 50);
+  }
+}
+
+function showQueuedIndicator() {
+  const existing = document.getElementById("queue-indicator");
+  if (existing) {
+    existing.textContent = "✉ " + messageQueue.length + " message(s) en attente";
+    return;
+  }
+  const el = document.createElement("div");
+  el.id = "queue-indicator";
+  el.textContent = "✉ " + messageQueue.length + " message(s) en attente";
+  Object.assign(el.style, {
+    textAlign: "center",
+    padding: "4px 12px",
+    fontSize: ".75rem",
+    color: "var(--accent2)",
+    background: "rgba(var(--accent-rgb),0.08)",
+    borderBottom: "1px solid var(--border)",
+    animation: "fadeUp 0.3s ease"
+  });
+  const inputBar = document.getElementById("input-bar");
+  inputBar.parentNode.insertBefore(el, inputBar);
+}
+
+function clearQueuedIndicator() {
+  const el = document.getElementById("queue-indicator");
+  if (el) el.remove();
 }
 
 // ── MSG ACTION HANDLERS ──────────────────────────────────

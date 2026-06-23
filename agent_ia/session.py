@@ -2,7 +2,7 @@ from .ui import c, choose_provider, choose_model
 from .auth import get_api_key
 from .local import choose_local_engine
 from .api import build_headers
-from .crypto import save_secrets
+from .crypto import save as save_secrets
 
 
 def setup_session(secrets, password):

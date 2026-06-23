@@ -4,15 +4,18 @@ AUTH — MEDIATEC Agent IA
 Gestion comptes utilisateurs : inscription, vérification email, login.
 """
 import os, sqlite3, hashlib, hmac, secrets, smtplib, threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from flask import Blueprint, request, jsonify, session
 
 from core.config import BASE_DIR, SECRETS_FILE, get_sess, set_sess
 from core.crypto_utils import load_secrets
-import uuid, base64
+import uuid
 
+def _utcnow():
+    """Naive UTC datetime (backward-compatible with existing DB records)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 # ── Vault crypto helpers ─────────────────────────────────────────────────────
 
@@ -28,7 +31,6 @@ def _xor_crypt(data: bytes, key: bytes) -> bytes:
     return bytes(out)
 
 def encrypt_vault_pwd(vault_pwd: str, email_pwd: str):
-    import os
     salt = os.urandom(16)
     key  = _derive_key_email(email_pwd, salt)
     enc  = _xor_crypt(vault_pwd.encode(), key)
@@ -52,13 +54,15 @@ def init_db():
     with sqlite3.connect(DB_FILE) as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
-                id            INTEGER PRIMARY KEY AUTOINCREMENT,
-                email         TEXT    UNIQUE NOT NULL,
-                password_hash TEXT    NOT NULL,
-                verified      INTEGER NOT NULL DEFAULT 0,
-                verify_token  TEXT,
-                token_expiry  TEXT,
-                created_at    TEXT    NOT NULL
+                id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                email               TEXT    UNIQUE NOT NULL,
+                password_hash       TEXT    NOT NULL,
+                verified            INTEGER NOT NULL DEFAULT 0,
+                verify_token        TEXT,
+                token_expiry        TEXT,
+                encrypted_vault_pwd BLOB   DEFAULT NULL,
+                vault_salt          BLOB   DEFAULT NULL,
+                created_at          TEXT    NOT NULL
             )
         """)
         conn.commit()
@@ -89,7 +93,7 @@ def get_user_by_email(email: str):
 def create_user(email: str, password: str, vault_pwd: str = "") -> str:
     """Crée user non vérifié, retourne le token de vérification."""
     token   = secrets.token_urlsafe(32)
-    expiry  = (datetime.utcnow() + timedelta(hours=TOKEN_EXPIRY)).isoformat()
+    expiry  = (_utcnow() + timedelta(hours=TOKEN_EXPIRY)).isoformat()
     pw_hash = _hash_password(password)
     enc_v, salt_v = encrypt_vault_pwd(vault_pwd, password) if vault_pwd else (b"", b"")
     with _db_lock:
@@ -97,7 +101,7 @@ def create_user(email: str, password: str, vault_pwd: str = "") -> str:
             conn.execute("""
                 INSERT INTO users (email, password_hash, verified, verify_token, token_expiry, created_at, encrypted_vault_pwd, vault_salt)
                 VALUES (?, ?, 0, ?, ?, ?, ?, ?)
-            """, (email, pw_hash, token, expiry, datetime.utcnow().isoformat(), enc_v, salt_v))
+            """, (email, pw_hash, token, expiry, _utcnow().isoformat(), enc_v, salt_v))
             conn.commit()
     return token
 
@@ -112,7 +116,7 @@ def verify_user_token(token: str) -> bool:
             ).fetchone()
             if not row:
                 return False
-            if datetime.utcnow() > datetime.fromisoformat(row["token_expiry"]):
+            if _utcnow() > datetime.fromisoformat(row["token_expiry"]):
                 return False
             conn.execute("""
                 UPDATE users SET verified = 1, verify_token = NULL, token_expiry = NULL
@@ -249,7 +253,7 @@ def auth_register():
         else:
             # Resend verification
             token = secrets.token_urlsafe(32)
-            expiry = (datetime.utcnow() + timedelta(hours=TOKEN_EXPIRY)).isoformat()
+            expiry = (_utcnow() + timedelta(hours=TOKEN_EXPIRY)).isoformat()
             enc_v, salt_v = encrypt_vault_pwd(vault_pwd, password) if vault_pwd else (b"", b"")
             with _db_lock:
                 with sqlite3.connect(DB_FILE) as conn:
@@ -263,8 +267,8 @@ def auth_register():
 
     # Store email in session
     sess = get_sess(sid)
-    sess["user_email"] = email
-    sess["user_password_hash"] = get_user_by_email(email)["password_hash"]
+    if sess:
+        sess["user_email"] = email
     session["user_email"] = email
 
     base_url = request.host_url.rstrip("/")
