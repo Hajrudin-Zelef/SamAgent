@@ -2,6 +2,8 @@
 function toggleTheme() {
   darkMode = !darkMode;
   document.body.classList.toggle("light", !darkMode);
+  const cd = document.getElementById("config-dropdown");
+  if (cd) cd.classList.toggle("dark", darkMode);
   const hl = document.getElementById("hljs-theme");
   hl.href = darkMode
     ? "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css"

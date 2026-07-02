@@ -50,6 +50,13 @@ async function sendMessage() {
   const conv = getConv();
   if (!conv) return;
 
+  // Close config panel on send
+  const _cdf = document.getElementById("config-dropdown");
+  if (_cdf.classList.contains("open")) {
+    _cdf.classList.remove("open");
+    document.getElementById("config-btn").classList.remove("active");
+  }
+
   inputEl.value = ""; inputEl.style.height = "24px";
   conv.messages.push({role:"user", content:text});
   if (conv.title==="Nouvelle conversation" && text.length>3)
@@ -90,18 +97,22 @@ async function sendMessage() {
   const profile  = document.getElementById("profile-sel").value;
   const localUrl = document.getElementById("local-url").value;
   const engine   = document.getElementById("local-engine").value;
-  const sysPrompt = SYSTEM_PROMPTS[profile]?.[1] || "";
+  const webSearch = document.getElementById("web-search-toggle").checked || _searchMode === "deep";
+  const effort   = _effort || "medium";
+  let sysPrompt = SYSTEM_PROMPTS[profile]?.[1] || "";
+  if (profile === "custom" && window._customInstructions) sysPrompt = window._customInstructions;
   const messages = [{role:"system",content:sysPrompt}, ...conv.messages];
 
   streaming = true;
   currentAbort = new AbortController();
   setSendBtn(true);
   let fullText = "";
+  let _modelUsed = "";
 
   try {
     const resp = await fetch("/api/stream", {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({provider, model, messages, local_url:localUrl, engine}),
+      body: JSON.stringify({provider, model, messages, local_url:localUrl, engine, web_search:webSearch, effort}),
       signal: currentAbort.signal
     });
     const reader = resp.body.getReader();
@@ -133,6 +144,9 @@ async function sendMessage() {
               scrollBottom();
             }
           }
+          if (obj._model) {
+            _modelUsed = obj._model;
+          }
           if (obj.error) {
             const b = document.getElementById(bubbleId);
             if (b) b.innerHTML = `<span style="color:var(--danger);font-size:.85rem">⚠ ${escHtml(obj.error)}</span>`;
@@ -150,6 +164,9 @@ async function sendMessage() {
             fullText += obj.content;
             const b = document.getElementById(bubbleId);
             if (b) { b.innerHTML = renderMd(fullText); addCopyButtons(aiDiv); hlCode(aiDiv); scrollBottom(); }
+          }
+          if (obj._model) {
+            _modelUsed = obj._model;
           }
         } catch(e){}
       }
@@ -171,6 +188,17 @@ async function sendMessage() {
     if (b) { b.innerHTML = renderMd(fullText); addCopyButtons(aiDiv); hlCode(aiDiv); }
     const actionsEl = document.getElementById(bubbleId + "-actions");
     if (actionsEl) { actionsEl.style.display = ""; }
+    // Show model attribution
+    if (_modelUsed && actionsEl) {
+      let attrEl = document.getElementById(bubbleId + "-model");
+      if (!attrEl) {
+        attrEl = document.createElement("div");
+        attrEl.id = bubbleId + "-model";
+        attrEl.className = "model-attribution";
+        actionsEl.parentNode.appendChild(attrEl);
+      }
+      attrEl.textContent = "⚡ " + _modelUsed;
+    }
     conv.messages.push({role:"assistant", content:fullText}); lastAssistantMessage = fullText;
     persistConvs();
   } else {

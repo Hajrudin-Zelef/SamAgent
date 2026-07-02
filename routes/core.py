@@ -28,7 +28,8 @@ def index():
     })
     return render_template("index.html",
                            providers_json=providers_json,
-                           prompts_json=prompts_json)
+                           prompts_json=prompts_json,
+                           prompts_dict=SYSTEM_PROMPTS)
 
 
 @core_bp.route("/api/auth/check")
