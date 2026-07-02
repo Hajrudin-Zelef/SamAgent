@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Configuration : providers, modèles, prompts système, sessions."""
-import os, threading
+import os, json, threading, hashlib
 
 BASE_DIR     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECRETS_FILE = os.path.join(BASE_DIR, ".vault", ".enc")
@@ -8,6 +8,15 @@ HISTORY_DIR  = os.path.join(BASE_DIR, "historique")
 os.makedirs(HISTORY_DIR, exist_ok=True)
 SAM_DIR = os.path.join(BASE_DIR, ".sam")
 os.makedirs(SAM_DIR, exist_ok=True)
+CONVS_DIR = os.path.join(SAM_DIR, "convs")
+os.makedirs(CONVS_DIR, exist_ok=True)
+
+
+def email_to_conv_path(email):
+    h = hashlib.sha256(email.encode()).hexdigest()
+    d = os.path.join(CONVS_DIR, h)
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, "convs.json")
 
 
 PROVIDERS = {
@@ -150,13 +159,36 @@ def sam_cache_set(rel_path, content):
     with SAM_CACHE_LOCK:
         SAM_CACHE[rel_path] = content
 
-SESSIONS = {}
+# ── SESSIONS persistantes (fichier) ──────────────────────────
+SESSION_FILE = os.path.join(SAM_DIR, "sessions.json")
 SESSIONS_LOCK = threading.Lock()
+_sessions_cache = {}
+
+def _sessions_save(data):
+    with open(SESSION_FILE, "w") as f:
+        json.dump(data, f)
+
+def _sessions_load():
+    try:
+        with open(SESSION_FILE, "r") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
 
 def get_sess(sid):
     with SESSIONS_LOCK:
-        return SESSIONS.get(sid)
+        if sid in _sessions_cache:
+            return _sessions_cache.get(sid)
+        data = _sessions_load()
+        _sessions_cache.update(data)
+        return data.get(sid)
 
-def set_sess(sid, data):
+def set_sess(sid, sess_data):
     with SESSIONS_LOCK:
-        SESSIONS[sid] = data
+        _sessions_cache[sid] = sess_data
+        _sessions_save(_sessions_cache)
+
+def del_sess(sid):
+    with SESSIONS_LOCK:
+        _sessions_cache.pop(sid, None)
+        _sessions_save(_sessions_cache)

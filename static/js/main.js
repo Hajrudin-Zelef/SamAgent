@@ -113,9 +113,6 @@ switchConv = function(id) {
 
 
 
-// ── INIT ───────────────────────────────────────────────────────
-onProviderChange();
-
 // ── SESSION CHECK AU CHARGEMENT ────────────────────────────────
 (async function checkSession() {
   try {

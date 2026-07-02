@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
 SamAgent — MEDIATEC Agent IA (WebUI)
-Lance: gunicorn -c gunicorn.conf.py app:app
+Lance: gunicorn app:app
 Accès: http://localhost:5000
 """
 import os
 from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_session import Session
+from flask_compress import Compress
 from dotenv import load_dotenv
 from datetime import timedelta
 import redis
@@ -15,6 +16,7 @@ import redis
 from routes.core    import core_bp
 from routes.session import session_bp
 from routes.sam     import sam_bp
+from routes.convs   import convs_bp
 from core.auth      import auth_bp
 from core.config    import HISTORY_DIR
 
@@ -24,6 +26,11 @@ load_dotenv()
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+
+# ── Compression Gzip ───────────────────────────────────────────────────────────
+Compress(app)
+app.config["COMPRESS_MIN_SIZE"] = 500
+app.config["COMPRESS_LEVEL"] = 6
 
 # ── Session Redis ──────────────────────────────────────────────────────────────
 app.config["SESSION_TYPE"]        = "redis"
@@ -45,7 +52,19 @@ if not os.environ.get("FLASK_SECRET"):
 app.register_blueprint(core_bp)
 app.register_blueprint(session_bp)
 app.register_blueprint(sam_bp)
+app.register_blueprint(convs_bp)
 app.register_blueprint(auth_bp)
+
+# ── Cache statique (1 an, fingerprint par ?v= dans le HTML) ───────────────────
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 31536000
+@app.after_request
+def add_cache_headers(resp):
+    if resp.status_code == 200 and resp.content_type and resp.content_type.startswith("text/html"):
+        resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    elif resp.status_code == 200:
+        resp.headers["X-Robots-Tag"] = "noindex"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
 
 # ── Dev launch ────────────────────────────────────────────────────────────────
 if __name__ == "__main__":

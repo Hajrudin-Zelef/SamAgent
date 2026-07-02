@@ -144,4 +144,5 @@ SYSTEM_PROMPTS = {
 LOCAL_ENGINES = {
     "1": ("Ollama",    "http://localhost:11434", "/api/tags",   "ollama"),
     "2": ("LM Studio", "http://localhost:1234",  "/v1/models",  "openai"),
+    "3": ("Samagent N4",  "http://localhost:8084", "/v1/models",  "openai"),
 }

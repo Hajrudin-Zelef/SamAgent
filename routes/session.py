@@ -3,7 +3,7 @@ from datetime import datetime
 import requests as req
 from flask import Blueprint, request, jsonify, session, Response
 
-from core.config import PROVIDERS, HISTORY_DIR, SECRETS_FILE, get_sess, set_sess, SESSIONS, SESSIONS_LOCK
+from core.config import PROVIDERS, HISTORY_DIR, SECRETS_FILE, get_sess, set_sess, del_sess
 from core.crypto_utils import load_secrets
 
 session_bp = Blueprint("session", __name__)
@@ -36,8 +36,7 @@ def api_login():
 def api_logout():
     sid = session.pop("sid", None)
     if sid:
-        with SESSIONS_LOCK:
-            SESSIONS.pop(sid, None)
+        del_sess(sid)
     session.pop("user_authenticated", None)
     session.pop("user_email", None)
     session.clear()
@@ -47,20 +46,25 @@ def api_logout():
 @session_bp.route("/api/stream", methods=["POST"])
 def api_stream():
     sid = session.get("sid")
-    if not sid or not get_sess(sid):
+    sess = get_sess(sid) if sid else None
+    if not sess:
         return Response("data: " + json.dumps({"error": "Non authentifié"}) + "\n\n",
                         mimetype="text/event-stream")
 
-    data      = request.json
-    provider  = data.get("provider", "openrouter")
-    model     = data.get("model", "")
-    messages  = data.get("messages", [])
+    data     = request.json
+    provider = data.get("provider", "openrouter")
+    model    = data.get("model", "")
+    messages = data.get("messages", [])
     local_url = data.get("local_url", "http://localhost:11434")
-    engine    = data.get("engine", "ollama")
+    engine   = data.get("engine", "ollama")
+    web_search_enabled = data.get("web_search", False)
+    effort   = data.get("effort", "medium")
+
+    # Map effort to temperature
+    temp_map = {"low": 0.7, "medium": 0.3, "high": 0.1}
+    temperature = temp_map.get(effort, 0.3)
 
     def generate():
-        sess = get_sess(sid)
-
         # 1. Skill actif → injecté dans le system prompt
         sam_skill = sess.get("sam_skill") if sess else None
         if sam_skill and messages:
@@ -152,11 +156,24 @@ def api_stream():
         payload = {
             "model":       model,
             "messages":    messages,
-            "temperature": 0.3,
+            "temperature": temperature,
             "top_p":       0.7,
-            "max_tokens":  2048,
+            "max_tokens":  4096,
             "stream":      True,
         }
+        # Detect effective model for auto-routing
+        effective_model_name = model
+        if provider == "freellm" and model == "auto":
+            try:
+                probe = {**payload, "messages": messages[-1:], "stream": False, "max_tokens": 1}
+                with req.post(url, headers=headers, json=probe, timeout=10) as pr:
+                    if pr.ok:
+                        pd = pr.json()
+                        if pd.get("model"):
+                            effective_model_name = pd["model"]
+            except:
+                pass
+
         NO_KNOW = ("je ne sais pas", "je n'ai pas", "pas d'information",
                    "mes connaissances", "i don't know", "i'm not sure",
                    "connaissance", "coupure", "cutoff")
@@ -194,32 +211,40 @@ def api_stream():
             yield "data: " + json.dumps({"error": err}) + "\n\n"
             return
 
-        if first_response and any(k in first_response.lower() for k in NO_KNOW):
-            yield "data: " + json.dumps({"content": first_response}) + "\n\n"
-            yield "data: " + json.dumps({"content": "\n\n🔍 *Recherche web en cours...*\n\n"}) + "\n\n"
-            try:
-                from agent_ia.search import web_search
-                results = web_search(messages[-1].get("content", ""))
-                if results:
-                    user_q = messages[-1].get("content", "")
-                    injected = (
-                        f"L'utilisateur a demandé : {user_q}\n\n"
-                        f"Voici des résultats web récents :\n{results}\n\n"
-                        "Réponds en te basant sur ces résultats."
-                    )
-                    msgs2 = messages[:-1] + [{"role": "user", "content": injected}]
-                    second_response, err2 = _stream_api(msgs2)
-                    if err2:
-                        yield "data: " + json.dumps({"error": err2}) + "\n\n"
-                        return
-                    if second_response:
-                        yield "data: " + json.dumps({"content": second_response}) + "\n\n"
-            except Exception as e:
-                yield "data: " + json.dumps({"content": f"[Search erreur: {e}]"}) + "\n\n"
-        else:
+        should_search = web_search_enabled or (first_response and any(k in first_response.lower() for k in NO_KNOW))
+
+        if not should_search:
             if first_response:
                 yield "data: " + json.dumps({"content": first_response}) + "\n\n"
+            yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
+            yield "data: [DONE]\n\n"
+            return
 
+        # Show initial response + search indicator
+        if first_response:
+            yield "data: " + json.dumps({"content": first_response}) + "\n\n"
+        yield "data: " + json.dumps({"content": "\n\n🔍 *Recherche web en cours...*\n\n"}) + "\n\n"
+        try:
+            from agent_ia.search import web_search
+            results = web_search(messages[-1].get("content", ""))
+            if results:
+                user_q = messages[-1].get("content", "")
+                injected = (
+                    f"L'utilisateur a demandé : {user_q}\n\n"
+                    f"Voici des résultats web récents :\n{results}\n\n"
+                    "Réponds en te basant sur ces résultats."
+                )
+                msgs2 = messages[:-1] + [{"role": "user", "content": injected}]
+                second_response, err2 = _stream_api(msgs2)
+                if err2:
+                    yield "data: " + json.dumps({"error": err2}) + "\n\n"
+                    return
+                if second_response:
+                    yield "data: " + json.dumps({"content": second_response}) + "\n\n"
+        except Exception as e:
+            yield "data: " + json.dumps({"content": f"[Search erreur: {e}]"}) + "\n\n"
+
+        yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
         yield "data: [DONE]\n\n"
 
     return Response(generate(), mimetype="text/event-stream",
@@ -281,6 +306,43 @@ def api_credits():
     elif provider == "local":
         return jsonify({"message": "Provider local — aucun crédit."})
     return jsonify({"error": "Provider inconnu."})
+
+
+@session_bp.route("/api/upload", methods=["POST"])
+def api_upload():
+    import os
+    from werkzeug.utils import secure_filename
+    UPLOAD_DIR = "/tmp/samagent_uploads"
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    f = request.files.get("file")
+    if not f:
+        return jsonify({"error": "Aucun fichier."}), 400
+    fname = secure_filename(f.filename or "fichier")
+    ext = fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+    text_exts = {"txt","md","csv","json","xml","yaml","yml","log","py","js","html","css","sh","conf","ini","cfg","env","toml","batch","ps1","sql","r","java","cpp","h","hpp","c","go","rs","ts","tsx","jsx","vue","php","rb","pl","lua","dart","kt","swift"}
+
+    if ext == "pdf":
+        # Extract text from PDF
+        try:
+            import PyPDF2
+            pdf = PyPDF2.PdfReader(f)
+            text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+        except ImportError:
+            try:
+                import pdfminer
+                from pdfminer.high_level import extract_text
+                text = extract_text(f)
+            except ImportError:
+                text = "[PDF: installer PyPDF2 ou pdfminer pour extraire le texte]"
+    elif ext in text_exts:
+        text = f.read().decode("utf-8", errors="replace")
+    else:
+        # Save binary file, return name only
+        path = os.path.join(UPLOAD_DIR, fname)
+        f.save(path)
+        return jsonify({"content": f"[Fichier binaire: {fname} — {os.path.getsize(path)} octets]"})
+
+    return jsonify({"content": text.strip() or f"[Contenu vide: {fname}]"})
 
 
 @session_bp.route("/api/local/models", methods=["POST"])
