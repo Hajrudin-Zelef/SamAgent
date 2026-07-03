@@ -35,6 +35,11 @@ function _applyMode(key) {
   if (!mode) return;
 
   const psel = document.getElementById("provider-sel");
+  if (![...psel.options].some(o => o.value === mode.provider)) {
+    const o = document.createElement("option");
+    o.value = mode.provider; o.textContent = mode.provider;
+    psel.appendChild(o);
+  }
   psel.value = mode.provider;
   psel.dispatchEvent(new Event("change"));
   onProviderChange();
