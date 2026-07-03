@@ -38,6 +38,8 @@ app.config["SESSION_REDIS"]       = redis.Redis(host="127.0.0.1", port=6379, db=
 app.config["SESSION_PERMANENT"]   = False
 app.config["SESSION_USE_SIGNER"]  = True
 app.config["SESSION_KEY_PREFIX"]  = "samagent:"
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
 Session(app)
 
 app.secret_key = bytes.fromhex(os.environ.get("FLASK_SECRET", "")) or os.urandom(32)

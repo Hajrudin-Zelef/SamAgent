@@ -19,16 +19,16 @@ def manifest():
 
 @core_bp.route("/")
 def index():
-    providers_json = json.dumps({
+    providers_data = {
         k: {"name": v["name"], "local": v["local"], "models": v["models"]}
         for k, v in PROVIDERS.items()
-    })
-    prompts_json = json.dumps({
+    }
+    prompts_data = {
         k: [n, p] for k, (n, p) in SYSTEM_PROMPTS.items()
-    })
+    }
     return render_template("index.html",
-                           providers_json=providers_json,
-                           prompts_json=prompts_json,
+                           providers_json=providers_data,
+                           prompts_json=prompts_data,
                            prompts_dict=SYSTEM_PROMPTS)
 
 
