@@ -281,6 +281,17 @@ async function samHandleCommand(text) {
     return true;
   }
 
+  // /recall → recherche cross-session
+  if (cmd === "/recall") {
+    const query = parts.slice(1).join(" ");
+    if (!query) {
+      showSystemMessage("Utilisation : <b>/recall</b> <i>votre question sur les conversations passées</i>");
+      return true;
+    }
+    _recallMemory(query);
+    return true;
+  }
+
   return false; // pas une commande SAM
 }
 

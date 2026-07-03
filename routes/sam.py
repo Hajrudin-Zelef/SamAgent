@@ -239,3 +239,102 @@ def sam_memory_generate():
     set_sess(sid, sess)
 
     return jsonify({"ok": True, "memory": summary, "size": len(summary), "convs": len(titles), "msgs": n_msgs})
+
+
+# ── Compact conversation (mémoire par conversation) ─────
+
+def _call_freellm(messages, sess, temperature=0.3, max_tokens=1024):
+    """Appel synchrone à FreeLLM API."""
+    import requests as req
+    from core.config import PROVIDERS
+    api_key = sess.get("secrets", {}).get("api_keys", {}).get("FreeLLMAPI")
+    if not api_key:
+        return None
+    url = PROVIDERS["freellm"]["url"]
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "ngrok-skip-browser-warning": "true",
+    }
+    payload = {
+        "model": "qwen/qwen3-coder:free",
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    try:
+        r = req.post(url, headers=headers, json=payload, timeout=15)
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"].strip()
+    except Exception:
+        return None
+
+
+@sam_bp.route("/api/sam/memory/compact", methods=["POST"])
+def sam_memory_compact():
+    sid, err = _sam_auth()
+    if err: return err
+    sess = get_sess(sid)
+    data = request.json
+    msgs = data.get("messages", [])
+
+    if not msgs:
+        return jsonify({"ok": False, "error": "Aucun message à résumer."})
+
+    compact_input = [{"role": "user", "content": (
+        "Résume cette conversation en 2-3 phrases max. "
+        "Garde l'essentiel : le sujet principal, la demande clé, la réponse donnée. "
+        "Format : compact, pas de markdown, pas d'introduction."
+    )}] + msgs[-40:]
+
+    result = _call_freellm(compact_input, sess, temperature=0.2, max_tokens=512)
+    if not result:
+        return jsonify({"ok": False, "error": "Impossible de générer le résumé."})
+
+    return jsonify({"ok": True, "memory": result})
+
+
+@sam_bp.route("/api/sam/memory/recall", methods=["POST"])
+def sam_memory_recall():
+    sid, err = _sam_auth()
+    if err: return err
+    sess = get_sess(sid)
+    data = request.json
+    query = data.get("query", "").strip()
+    conversations = data.get("conversations", [])
+
+    if not query or not conversations:
+        return jsonify({"ok": False, "error": "Requête et conversations requises."})
+
+    conv_summaries = []
+    for c in conversations:
+        title = c.get("title", "Sans titre")
+        memory = c.get("memory", "")
+        first_msg = ""
+        msgs = c.get("messages", [])
+        for m in msgs:
+            if m.get("role") == "user":
+                first_msg = m.get("content", "")[:120]
+                break
+        conv_summaries.append(f"--- {title} ---\nRésumé: {memory}\nDébut: {first_msg}")
+
+    context = "\n\n".join(conv_summaries)
+
+    recall_input = [{
+        "role": "system",
+        "content": (
+            "Tu as accès aux résumés de plusieurs conversations. "
+            "L'utilisateur te demande de retrouver des informations précises. "
+            "Réponds uniquement avec les informations pertinentes, en 3-4 phrases max. "
+            "Si rien n'est pertinent, dis-le clairement."
+        )
+    }, {
+        "role": "user",
+        "content": f"Conversations disponibles :\n\n{context}\n\nQuestion : {query}"
+    }]
+
+    result = _call_freellm(recall_input, sess, temperature=0.2, max_tokens=512)
+    if not result:
+        return jsonify({"ok": False, "error": "Impossible de rechercher."})
+
+    return jsonify({"ok": True, "recall": result})

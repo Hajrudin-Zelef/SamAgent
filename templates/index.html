@@ -589,7 +589,7 @@
           <h4>Mémoire</h4>
           <div class="s-card">
             <div class="s-card-row">
-              <div><strong>Mémoire de contexte</strong><p class="s-desc">Générer la mémoire à partir de l'historique des conversations</p></div>
+              <div><strong>Mémoire de cette conversation</strong><p class="s-desc">Le résumé est injecté dans le prompt pour garder le contexte. Chaque conversation a sa propre mémoire.</p></div>
               <label class="s-toggle">
                 <input type="checkbox" id="memory-toggle" onchange="toggleMemoryEnabled(this.checked)">
                 <span class="s-toggle-track"></span>
@@ -598,10 +598,10 @@
           </div>
           <div class="s-card">
             <div class="s-card-row">
-              <div><strong>Générer la mémoire</strong><p class="s-desc">Analyser l'historique et créer une mémoire de contexte</p></div>
-              <button class="s-btn" onclick="generateMemory()">Générer</button>
+              <div><strong>Compacter maintenant</strong><p class="s-desc">Résumer les messages en une mémoire compacte. Automatique à 35+ messages.</p></div>
+              <button class="s-btn" onclick="generateMemory()">Compacter</button>
             </div>
-            <div class="s-memory-preview" id="s-memory-preview">Aucune mémoire générée pour l'instant.</div>
+            <div class="s-memory-preview" id="s-memory-preview">Aucune mémoire pour cette conversation.</div>
           </div>
         </div>
 
