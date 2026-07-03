@@ -19,7 +19,8 @@ venv/
 logs/
 *.log
 
-# Historique conversations (contient des données privées)
+# Sessions et conversations utilisateur (données privées)
+.sam/
 historique/
 *.md.save
 

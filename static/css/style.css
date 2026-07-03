@@ -1374,13 +1374,22 @@ input[type="password"]::-ms-clear { display: none; }
     width: auto; max-height: calc(100vh - 80px);
     overflow-y: auto;
   }
-  .modal-settings { max-height: calc(100vh - 20px); }
+  .modal-settings {
+    max-height: calc(100vh - 20px);
+    width: calc(100vw - 16px);
+    min-width: 0;
+  }
   .settings-nav { width: 120px; padding: 10px 4px; }
   .s-nav-item { font-size: .75rem; padding: 6px 8px; }
   .settings-body { flex-direction: column; }
   .settings-content { overflow-x: hidden; }
   .settings-nav { width: 100%; flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 8px 10px; gap: 4px; flex-shrink: 0; }
   .s-nav-item { white-space: nowrap; flex-shrink: 0; }
+  .modal-settings .modal-header { padding: 0 16px 14px; }
+  .s-card-row { flex-wrap: wrap; gap: 8px; }
+  .s-card-row .s-btn { flex-shrink: 0; }
+  .s-account-card { gap: 10px; }
+  .s-account-avatar { width: 36px; height: 36px; font-size: .95rem; }
   .cp-credits { padding: 6px 10px; font-size: .7rem; }
   .cp-actions { flex-wrap: wrap; gap: 6px; }
   .cp-switch-label { font-size: .72rem; }
@@ -1409,8 +1418,19 @@ input[type="password"]::-ms-clear { display: none; }
   #config-bar { gap: 6px; }
   .bubble { padding: 9px 11px; font-size: .84rem; }
   .modal { padding: 20px 14px; }
-  .modal-settings { max-height: calc(100vh - 10px); }
+  .modal-settings {
+    max-height: calc(100vh - 10px);
+    padding: 14px 0 0 0 !important;
+  }
+  .modal-settings .modal-header { padding: 0 12px 12px; }
+  .modal-settings .modal-header h3 { font-size: .9rem; }
   .settings-body { max-height: calc(100vh - 120px); }
+  .settings-content { padding: 12px 12px; }
+  .s-card { padding: 10px 12px; }
+  .s-stats-grid { grid-template-columns: repeat(2,1fr); }
+  .s-mode-btn { padding: 6px 8px; font-size: .72rem; }
+  .palette-grid { gap: 4px; }
+  .palette-item { padding: 6px 8px; font-size: .75rem; gap: 6px; }
   .welcome-orb { width: 48px; height: 48px; }
   .welcome-orb img { width: 40px; height: 40px; }
   .welcome h2 { font-size: 1.1rem; }
