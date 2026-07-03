@@ -53,6 +53,7 @@
 - PWA installable
 - Sync conversations multi-appareils
 - Raisonnement étendu (toggle)
+- Mémoire persistante intelligente (injection automatique dans le prompt)
 
 ### 🔒 Sécurité
 
