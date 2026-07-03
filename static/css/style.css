@@ -2169,3 +2169,16 @@ body.density-compact .bubble { padding: 9px 14px; }
 .cd-sub-wrap:hover .cd-chevron {
   color: var(--accent2) !important;
 }
+
+#scroll-bottom-btn {
+  display: none;
+  position: fixed; bottom: 100px; right: 32px; z-index: 50;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--bg3); border: 1px solid var(--border2);
+  color: var(--text2); cursor: pointer;
+  align-items: center; justify-content: center;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  transition: var(--trans);
+}
+#scroll-bottom-btn.show { display: flex; }
+#scroll-bottom-btn:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-2px); }
