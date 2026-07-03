@@ -1,3 +1,6 @@
+// SamAgent — Marexsoft Corporation
+// Créé par Kouassi Marius
+
 const CACHE = 'samagent-v12';
 const STATIC = [
   '/static/css/style.css',

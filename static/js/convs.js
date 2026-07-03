@@ -1,3 +1,6 @@
+// SamAgent — Marexsoft Corporation
+// Créé par Kouassi Marius
+
 // ── CONVERSATIONS ──────────────────────────────────────────────
 function newConv() {
   purgeEmptyConvs();

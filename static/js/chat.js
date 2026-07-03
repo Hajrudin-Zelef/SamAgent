@@ -1,3 +1,6 @@
+// SamAgent — Marexsoft Corporation
+// Créé par Kouassi Marius
+
 // ── SEND ───────────────────────────────────────────────────────
 document.getElementById("user-input").addEventListener("keydown", e => {
   if (e.key==="Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }

@@ -1,3 +1,6 @@
+// SamAgent — Marexsoft Corporation
+// Créé par Kouassi Marius
+
 /* ── CUSTOM SELECT ── */
 function buildCustomSelects() {
   document.querySelectorAll('.custom-select').forEach(wrap => {
@@ -110,7 +113,6 @@ switchConv = function(id) {
   _origSwitch(id);
   if (window.innerWidth <= 680) closeSidebar();
 };
-
 
 
 // ── SESSION CHECK AU CHARGEMENT ────────────────────────────────

@@ -1,3 +1,6 @@
+# SamAgent — Marexsoft Corporation
+# Créé par Kouassi Marius
+
 import os, json, threading
 from flask import Blueprint, request, jsonify, session
 

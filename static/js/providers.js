@@ -1,3 +1,6 @@
+// SamAgent — Marexsoft Corporation
+// Créé par Kouassi Marius
+
 // ── STATE ───────────────────────────────────────────────
 let _effort = "medium";
 let _searchMode = "standard";

@@ -1,3 +1,6 @@
+# SamAgent — Marexsoft Corporation
+# Créé par Kouassi Marius
+
 import json, sqlite3
 from flask import Blueprint, jsonify, render_template, session, send_from_directory
 

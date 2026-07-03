@@ -1,3 +1,6 @@
+// SamAgent — Marexsoft Corporation
+// Créé par Kouassi Marius
+
 // ── LOGIN ──────────────────────────────────────────────────────
 document.getElementById("pwd-input").addEventListener("keydown", e => {
   if (e.key === "Enter") doLogin();
