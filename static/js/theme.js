@@ -1,7 +1,6 @@
 // SamAgent — Marexsoft Corporation
 // Créé par Kouassi Marius
 
-// ── THEME ──────────────────────────────────────────────────────
 function toggleTheme() {
   darkMode = !darkMode;
   document.body.classList.toggle("light", !darkMode);
@@ -14,7 +13,6 @@ function toggleTheme() {
   applyTheme(activeTheme);
 }
 
-// ── THEME PICKER ───────────────────────────────────────────────
 const THEMES = [
   { id:"violet", name:"Violet",   accent:"#7c6af7", accent2:"#a78bfa", accent3:"#c4b5fd", teal:"#2dd4bf", teal2:"#5eead4", swatch:"#7c6af7" },
   { id:"rouge",  name:"Rouge",    accent:"#f43f5e", accent2:"#fb7185", accent3:"#fda4af", teal:"#f43f5e", teal2:"#fb7185", swatch:"#f43f5e" },
@@ -34,6 +32,7 @@ function hexToRgb(hex) {
 
 function buildPalette() {
   const grid = document.getElementById("palette-grid");
+  if (!grid) return;
   grid.innerHTML = "";
   THEMES.forEach(t => {
     const div = document.createElement("div");
@@ -45,6 +44,7 @@ function buildPalette() {
   });
   updatePreviewDot();
 }
+
 function applyTheme(t) {
   activeTheme = t;
   const r = document.documentElement;
@@ -60,7 +60,6 @@ function applyTheme(t) {
   r.style.setProperty("--accent-rgb", `${ar},${ag},${ab}`);
   r.style.setProperty("--teal-rgb",   `${tr},${tg},${tb}`);
 
-  // Borders adapt per mode — dark = accent-tinted, light = neutral
   if (isLight) {
     r.style.setProperty("--border",  "rgba(0,0,0,0.07)");
     r.style.setProperty("--border2", "rgba(0,0,0,0.12)");
@@ -82,27 +81,31 @@ function applyTheme(t) {
   document.querySelectorAll(".palette-item").forEach(el => {
     el.classList.toggle("active", el.dataset.id === t.id);
   });
-  // Sync PWA theme-color meta tag
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = t.accent;
   try { localStorage.setItem("mt_theme", t.id); } catch(e){}
-  closePalette();
+  if (typeof closePalette === "function") closePalette();
 }
+
 function updatePreviewDot() {
   const dot = document.getElementById("accent-preview");
   if (dot) { dot.style.background = activeTheme.accent; dot.style.boxShadow = "0 0 6px " + activeTheme.accent; }
 }
+
 function togglePalette(e) {
   e.stopPropagation();
   document.getElementById("theme-palette").classList.toggle("open");
 }
+
 function closePalette() {
   document.getElementById("theme-palette").classList.remove("open");
 }
+
 document.addEventListener("click", e => {
   const wrap = document.getElementById("theme-picker-wrap");
   if (wrap && !wrap.contains(e.target)) closePalette();
 });
+
 function loadSavedTheme() {
   try {
     const saved = localStorage.getItem("mt_theme");
