@@ -62,7 +62,8 @@ function appendMsg(role, content, scroll=true) {
 function renderMd(text) {
   try {
     marked.setOptions({breaks:true, gfm:true});
-    return marked.parse(text);
+    const raw = marked.parse(text);
+    return typeof DOMPurify !== "undefined" ? DOMPurify.sanitize(raw) : raw;
   } catch(e) { return escHtml(text); }
 }
 function escHtml(s) {

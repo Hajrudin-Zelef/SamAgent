@@ -201,7 +201,6 @@ body {
   gap: 8px; margin-top: 20px;
   font-size: .68rem; color: var(--text3); letter-spacing: 0.02em;
 }
-}
 .input-group svg {
   position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
   color: var(--text3); pointer-events: none; width: 16px; height: 16px;

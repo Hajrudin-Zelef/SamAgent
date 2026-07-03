@@ -78,7 +78,10 @@ def sam_load():
     nom   = data.get("nom", "").strip()
     if type_ not in ("config", "projets", "docs"):
         return jsonify({"ok": False, "error": "Type invalide. Valeurs: config, projets, docs"})
-    fpath = os.path.join(SAM_DIR, type_, nom)
+    fpath = os.path.realpath(os.path.join(SAM_DIR, type_, nom))
+    allowed = os.path.realpath(os.path.join(SAM_DIR, type_))
+    if not fpath.startswith(allowed + os.sep) and fpath != allowed:
+        return jsonify({"ok": False, "error": "Chemin invalide."})
     if not os.path.exists(fpath):
         return jsonify({"ok": False, "error": f"Fichier '{type_}/{nom}' introuvable."})
     rel          = f"{type_}/{nom}"

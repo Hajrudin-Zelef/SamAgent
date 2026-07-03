@@ -15,6 +15,7 @@
 <title>SamAgent</title>
 <script src="/static/js/vendor/marked.min.js"></script>
 <script src="/static/js/vendor/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
 <link rel="stylesheet" href="/static/css/vendor/github-dark.min.css" id="hljs-theme">
 <link rel="stylesheet" href="{{ url_for("static", filename="css/style.css") }}">
 
@@ -663,8 +664,8 @@
 </div>
 
 <script>
-const PROVIDERS_MODELS = {{ providers_json|safe }};
-const SYSTEM_PROMPTS   = {{ prompts_json|safe }};
+const PROVIDERS_MODELS = {{ providers_json|tojson }};
+const SYSTEM_PROMPTS   = {{ prompts_json|tojson }};
 </script>
 <script src="{{ url_for("static", filename="js/auth.js") }}"></script>
     <script src="{{ url_for("static", filename="js/providers.js") }}"></script>

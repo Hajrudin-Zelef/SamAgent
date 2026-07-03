@@ -1,4 +1,4 @@
-import os, json, uuid, re
+import os, json, uuid, re, socket, ipaddress, urllib.parse
 from datetime import datetime
 import requests as req
 from flask import Blueprint, request, jsonify, session, Response
@@ -175,6 +175,28 @@ def _classify_query(messages):
     return "light"
 
 
+def _validate_local_url(url, engine):
+    """Validate local_url is a private/local IP (SSRF protection)."""
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.hostname or "localhost"
+    if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        return True
+    # Resolve DNS
+    try:
+        ips = socket.getaddrinfo(host, parsed.port or 80)
+    except Exception:
+        return False
+    for family, _, _, _, sockaddr in ips:
+        ip = sockaddr[0]
+        try:
+            addr = ipaddress.ip_address(ip)
+            if addr.is_private or addr.is_loopback:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 @session_bp.route("/api/login", methods=["POST"])
 def api_login():
     data = request.json
@@ -220,6 +242,8 @@ def api_stream():
     thinking_mode = data.get("thinking", False)
 
     def generate():
+        import logging
+        _log = logging.getLogger("samagent.stream")
         # Map effort to temperature
         temp_map = {"low": 0.7, "medium": 0.3, "high": 0.1}
         temperature = temp_map.get(effort, 0.3)
@@ -253,11 +277,23 @@ def api_stream():
         is_local = PROVIDERS[provider]["local"]
 
         if is_local:
+            if not _validate_local_url(local_url, engine):
+                yield "data: " + json.dumps({"error": "URL locale invalide (refusée)"}) + "\n\n"
+                return
             if thinking_mode:
                 temperature = 0.0
             if engine == "ollama":
                 url     = local_url.rstrip("/") + "/api/chat"
-                payload = {"model": model, "messages": messages, "stream": True}
+                payload = {
+                    "model": model,
+                    "messages": messages,
+                    "stream": True,
+                    "options": {
+                        "num_ctx": 4096,
+                        "num_predict": 2048,
+                    },
+                    "keep_alive": "5m",
+                }
                 try:
                     with req.post(url, json=payload, stream=True, timeout=120) as r:
                         r.raise_for_status()
@@ -274,11 +310,12 @@ def api_stream():
                                 except Exception:
                                     pass
                 except Exception as e:
-                    yield "data: " + json.dumps({"error": str(e)}) + "\n\n"
+                    _log.error("Local Ollama error: %s", e)
+                    yield "data: " + json.dumps({"error": "Erreur de connexion au modèle local (Ollama)"}) + "\n\n"
             else:
                 url     = local_url.rstrip("/") + "/v1/chat/completions"
                 headers = {"Content-Type": "application/json"}
-                payload = {"model": model, "messages": messages, "stream": True}
+                payload = {"model": model, "messages": messages, "stream": True, "max_tokens": 2048}
                 if thinking_mode:
                     payload["temperature"] = 0.0
                 try:
@@ -299,7 +336,8 @@ def api_stream():
                                     except Exception:
                                         pass
                 except Exception as e:
-                    yield "data: " + json.dumps({"error": str(e)}) + "\n\n"
+                    _log.error("Local API error: %s", e)
+                    yield "data: " + json.dumps({"error": "Erreur de connexion au modèle local"}) + "\n\n"
             return
 
         api_key = _get_api_key(sid, provider)
