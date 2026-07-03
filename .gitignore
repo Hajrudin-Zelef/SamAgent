@@ -46,3 +46,12 @@ start_webui.sh
 stop.sh
 
 **Confidentiel
+
+# Backups
+*.bak
+*.bak2
+*.bak3
+apply_settings_patch.py
+img/back.jpg.1
+img/back.jpg.2
+img/back.png
