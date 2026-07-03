@@ -1,4 +1,4 @@
-// ── STATE ───────────────────────────────────────────────
+
 let _effort = "medium";
 let _searchMode = "standard";
 let _showAllProviders = false;
@@ -10,7 +10,7 @@ const _ALL_PROVIDERS = [
 const _PROVIDER_ALIAS = { freellm:"Auto", local:"Approfondi" };
 const _HIDDEN_PROVIDER_IDS = new Set(["nvidia","groq","openrouter","deepseek"]);
 const _MODE_ORDER = ["freellm","local"];
-const _ENGINE_URLS = {ollama:"http://localhost:11434", lmstudio:"http://localhost:1234", llamacpp:"http://localhost:8084"};
+const _ENGINE_URLS = {ollama:"http:
 const _ENGINE_NAMES = {ollama:"Ollama", lmstudio:"LM Studio", llamacpp:"llama.cpp"};
 const _EFFORT_NAMES = {low:"Faible", medium:"Moyen", high:"Haut"};
 const _LOCAL_ENGINE_KEY = "sam_local_engine";
@@ -40,14 +40,14 @@ function onProviderChange() {
   populateModels();
   const msel = document.getElementById("model-sel");
   if (msel.options.length) msel.selectedIndex = 0;
-  // Auto mode : always force model to "auto" for automatic routing
+
   if (psel.value === "freellm") {
     msel.value = "auto";
   }
 }
 function onEngineChange() {
   const e = document.getElementById("local-engine").value;
-  document.getElementById("local-url").value = _ENGINE_URLS[e] || "http://localhost:11434";
+  document.getElementById("local-url").value = _ENGINE_URLS[e] || "http:
   if (document.getElementById("provider-sel").value === "local") fetchLocalModels();
 }
 
@@ -73,7 +73,6 @@ async function fetchLocalModels() {
   }
 }
 
-// ── MODE cycle ─────────────────────────────────────────
 function onModeClick() {
   const psel = document.getElementById("provider-sel");
   let idx = _MODE_ORDER.indexOf(psel.value);
@@ -84,7 +83,6 @@ function onModeClick() {
   closeAllSubmenus();
 }
 
-// ── SUBMENU SYSTEM ─────────────────────────────────────
 function selectEffort(val) {
   _effort = val;
   document.getElementById("cd-effort-label").textContent = _EFFORT_NAMES[val];
@@ -122,7 +120,7 @@ function buildProfilesSubmenu() {
 function selectSearchMode(val) {
   _searchMode = val;
   const label = val === "standard" ? "Standard" : "Approfondie";
-  // label texte fixe geré en HTML, ici juste la valeur
+
   document.getElementById("cd-search-label").textContent = label;
   document.querySelectorAll("#cd-sub-search .cs-option").forEach(o => {
     o.toggleAttribute("data-selected", o.dataset.value === val);
@@ -131,7 +129,6 @@ function selectSearchMode(val) {
   closeAllSubmenus();
 }
 
-// ── SUBMENU OPEN/CLOSE ─────────────────────────────────
 function toggleSubmenu(triggerEl) {
   const item = triggerEl.closest(".cd-sub-wrap");
   if (!item) return;
@@ -143,7 +140,7 @@ function toggleSubmenu(triggerEl) {
     const rect = item.getBoundingClientRect();
     const isMobile = window.innerWidth <= 680;
     if (isMobile) {
-      // On mobile: open submenu below the parent item, full available width
+
       sub.style.position = "fixed";
       sub.style.left = "10px";
       sub.style.right = "10px";
@@ -181,7 +178,6 @@ function closeAllSubmenus() {
   document.querySelectorAll(".cd-submenu.open").forEach(s => s.classList.remove("open"));
 }
 
-// ── FILE UPLOAD ────────────────────────────────────────
 async function uploadFile(input) {
   const file = input.files[0];
   if (!file) return;
@@ -201,7 +197,6 @@ async function uploadFile(input) {
   input.value = "";
 }
 
-// ── CONFIG DROPDOWN ────────────────────────────────────
 function buildModeSubmenu() {
   const sub = document.getElementById("cd-sub-mode");
   if (!sub) return;
@@ -242,7 +237,7 @@ function toggleConfigPanel() {
     drop.style.right = "10px";
     drop.style.width = "auto";
     drop.style.minWidth = "unset";
-    // Ouvrir vers le haut si pas assez de place en bas (bouton en bas de l'écran)
+
     const spaceBelow = window.innerHeight - rect.bottom;
     const dropHeight = 300;
     if (spaceBelow < dropHeight) {
@@ -268,12 +263,11 @@ function toggleConfigPanel() {
   }
   drop.classList.add("open");
   btn.classList.add("active");
-  // Build dynamic submenus
+
   buildProfilesSubmenu();
   buildModeSubmenu();
 }
 
-// ── GLOBAL EVENT DELEGATION ───────────────────────────
 document.addEventListener("pointerdown", e => {
   const drop = document.getElementById("config-dropdown");
   if (drop.classList.contains("open")) {
@@ -281,14 +275,14 @@ document.addEventListener("pointerdown", e => {
       toggleConfigPanel();
       return;
     }
-    // Handle submenu toggle on pointerdown directly (not onclick)
+
     const subWrap = e.target.closest(".cd-sub-wrap");
     if (subWrap && !e.target.closest(".cd-submenu")) {
       e.preventDefault();
       toggleSubmenu(subWrap);
       return;
     }
-    // Close open submenus when clicking elsewhere
+
     const openSub = drop.querySelector(".cd-submenu.open");
     if (openSub && !e.target.closest(".cd-submenu")) {
       closeAllSubmenus();
@@ -306,7 +300,6 @@ document.addEventListener("keydown", e => {
   }
 });
 
-// ── CREDITS ────────────────────────────────────────────
 async function fetchCredits() {
   const p = document.getElementById("provider-sel").value;
   document.getElementById("credit-modal").classList.add("open");
@@ -321,7 +314,6 @@ async function fetchCredits() {
 }
 function closeModal() { document.getElementById("credit-modal").classList.remove("open"); }
 
-// ── SETTINGS ───────────────────────────────────────────
 const _PALETTE_COLORS = [
   {name:"NVIDIA", hex:"#76b900"},
   {name:"Violet", hex:"#7c6af7"},
@@ -358,7 +350,6 @@ function switchSettings(section) {
   document.querySelectorAll(".s-section").forEach(s => s.classList.toggle("active", s.id === "s-"+section));
 }
 
-// ── Général : compte ────────────────────────────────────
 function loadAccountInfo() {
   let email = "";
   try { email = localStorage.getItem("sam_user_email") || ""; } catch(e) {}
@@ -381,7 +372,6 @@ function saveDisplayName(val) {
   try { localStorage.setItem("sam_display_name", val); } catch(e) {}
 }
 
-// ── Général : instructions personnalisées ───────────────
 function loadCustomInstructions() {
   let val = "";
   try { val = localStorage.getItem("sam_custom_instructions") || ""; } catch(e) {}
@@ -407,7 +397,6 @@ function clearCustomInstructions() {
   showToast("Instructions effacées");
 }
 
-// ── Apparences ───────────────────────────────────────────
 function loadAppearancePrefs() {
   const isLight = document.body.classList.contains("light");
   document.getElementById("s-mode-dark").classList.toggle("active", !isLight);
@@ -445,7 +434,7 @@ function buildSettingsPalette() {
   const grid = document.getElementById("s-palette-grid");
   if (!grid) return;
   grid.innerHTML = "";
-  // Use same themes array as main palette when available
+
   const colors = typeof THEMES !== "undefined" ? THEMES : _PALETTE_COLORS;
   let current = "";
   try { current = localStorage.getItem("mt_theme") || localStorage.getItem("sam_accent") || ""; } catch(e) {}
@@ -463,7 +452,7 @@ function buildSettingsPalette() {
 function applySettingsAccent(hex, el) {
   document.querySelectorAll("#s-palette-grid .palette-item").forEach(i => i.classList.remove("active"));
   el.classList.add("active");
-  // Find matching theme object or apply raw hex
+
   if (typeof THEMES !== "undefined") {
     const t = THEMES.find(x => x.accent.toLowerCase() === hex.toLowerCase());
     if (t) { applyTheme(t); return; }
@@ -472,7 +461,6 @@ function applySettingsAccent(hex, el) {
   try { localStorage.setItem("sam_accent", hex); } catch(e) {}
 }
 
-// ── Fournisseurs ─────────────────────────────────────────
 function buildProvidersList() {
   const el = document.getElementById("s-providers-list"); el.innerHTML = "";
   _ALL_PROVIDERS.forEach(([id,name]) => {
@@ -514,7 +502,7 @@ function loadLocalEngine() {
   if (saved && ["ollama","lmstudio","llamacpp"].includes(saved)) {
     document.getElementById("s-local-engine").value = saved;
     document.getElementById("local-engine").value = saved;
-    document.getElementById("local-url").value = _ENGINE_URLS[saved] || "http://localhost:11434";
+    document.getElementById("local-url").value = _ENGINE_URLS[saved] || "http:
   }
 }
 async function checkLocalConnection() {
@@ -546,7 +534,6 @@ async function checkLocalConnection() {
   }
 }
 
-// ── Confidentialité ───────────────────────────────────────
 function loadPrivacyStats() {
   let convCount = 0, msgCount = 0;
   try {
@@ -586,7 +573,6 @@ function clearAllHistory() {
   showToast("Historique effacé");
 }
 
-// ── Mémoire ────────────────────────────────────────────────
 function loadMemoryState() {
   let enabled = false, mem = "";
   try {
@@ -618,7 +604,6 @@ function generateMemory() {
   }, 400);
 }
 
-// ── Préférences ───────────────────────────────────────────
 function loadPreferences() {
   document.querySelectorAll("#s-preferences [data-effort]").forEach(b => {
     b.classList.toggle("active", b.dataset.effort === _effort);
@@ -645,7 +630,6 @@ function toggleEnterSend(checked) {
   try { localStorage.setItem("sam_enter_send", checked ? "true" : "false"); } catch(e) {}
 }
 
-// ── INIT ───────────────────────────────────────────────
 function initApp() {
   loadLocalEngine();
   const psel = document.getElementById("provider-sel"); psel.innerHTML = "";
@@ -662,7 +646,7 @@ function initApp() {
   document.getElementById("cd-search-label").textContent = "Standard";
   if (!document.body.classList.contains("light")) document.getElementById("config-dropdown").classList.add("dark");
   loadLocalConvs();
-  // Don't create a blank conversation if conversations already exist
+
   const convIds = Object.keys(conversations);
   if (convIds.length > 0) {
     activeConvId = convIds[convIds.length - 1];
@@ -671,7 +655,7 @@ function initApp() {
   } else {
     newConv();
   }
-  // Merge conversations from server (other devices)
+
   fetchServerConvs().then(serverConvs => {
     if (serverConvs && Object.keys(serverConvs).length > 0) {
       let changed = false;
