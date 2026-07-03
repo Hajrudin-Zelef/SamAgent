@@ -1,4 +1,4 @@
-// ── SEND ───────────────────────────────────────────────────────
+
 document.getElementById("user-input").addEventListener("keydown", e => {
   if (e.key==="Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
 });
@@ -38,11 +38,10 @@ async function sendMessage() {
   const text = inputEl.value.trim();
   if (!text) return;
 
-  // While streaming: queue the message instead of blocking
   if (streaming) {
     messageQueue.push(text);
     inputEl.value = ""; inputEl.style.height = "24px";
-    // Show a visual indicator that messages are queued
+
     showQueuedIndicator();
     return;
   }
@@ -50,7 +49,6 @@ async function sendMessage() {
   const conv = getConv();
   if (!conv) return;
 
-  // Close config panel on send
   const _cdf = document.getElementById("config-dropdown");
   if (_cdf.classList.contains("open")) {
     _cdf.classList.remove("open");
@@ -188,7 +186,7 @@ async function sendMessage() {
     if (b) { b.innerHTML = renderMd(fullText); addCopyButtons(aiDiv); hlCode(aiDiv); }
     const actionsEl = document.getElementById(bubbleId + "-actions");
     if (actionsEl) { actionsEl.style.display = ""; }
-    // Show model attribution
+
     if (_modelUsed && actionsEl) {
       let attrEl = document.getElementById(bubbleId + "-model");
       if (!attrEl) {
@@ -208,11 +206,10 @@ async function sendMessage() {
     }
   }
 
-  // Flush message queue: send next queued message
   if (messageQueue.length > 0) {
     const nextText = messageQueue.shift();
     document.getElementById("user-input").value = nextText;
-    // Need to bypass the streaming guard — queue is flushed only after streaming=false
+
     setTimeout(() => sendMessage(), 50);
   }
 }
@@ -244,7 +241,6 @@ function clearQueuedIndicator() {
   if (el) el.remove();
 }
 
-// ── MSG ACTION HANDLERS ──────────────────────────────────
 function msgLike(btn) {
   const actions = btn.closest('.msg-actions');
   actions.querySelectorAll('.msg-action-btn').forEach(b => b.classList.remove('liked','disliked','active'));

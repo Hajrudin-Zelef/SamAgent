@@ -1,4 +1,4 @@
-// ── LOGIN ──────────────────────────────────────────────────────
+
 document.getElementById("pwd-input").addEventListener("keydown", e => {
   if (e.key === "Enter") doLogin();
 });
@@ -17,7 +17,7 @@ async function doLogin() {
     ls.style.opacity = "0"; ls.style.transform = "scale(1.02)";
     setTimeout(async () => {
       ls.classList.remove("visible"); ls.style.display="none";
-      // Vérifier si compte lié
+
       const ar = await fetch("/api/auth/status");
       const ad = await ar.json();
       if (ad.linked && ad.verified) {
@@ -32,12 +32,10 @@ async function doLogin() {
     err.textContent = d.error || "Mot de passe incorrect.";
     document.getElementById("pwd-input").value = "";
     const box = document.querySelector("#vault-form"); box.classList.add("sf-shake"); setTimeout(()=>box.classList.remove("sf-shake"),400);
-    
+
   }
 }
 
-
-// ── EMAIL LOGIN ────────────────────────────────────────────────
 document.addEventListener("DOMContentLoaded", () => {
   const inp = document.getElementById("auth-login-password");
   if (inp) inp.addEventListener("keydown", e => { if (e.key === "Enter") doAuthLogin(); });
@@ -51,7 +49,6 @@ function showVaultLogin() {
   document.getElementById("login-screen").classList.add("visible");
   document.getElementById("pwd-input").focus();
 }
-// ── AUTH COMPTE ────────────────────────────────────────────────
 
 function showAuthLoginScreen() {
   const s = document.getElementById("auth-screen");
@@ -168,7 +165,7 @@ async function checkVerification() {
   const r = await fetch("/api/auth/status");
   const d = await r.json();
   if (d.verified) {
-    // Succès : afficher message + countdown vers Gmail
+
     err.style.color = "#76b900";
     err.textContent = "✅ Email vérifié ! Redirection vers Gmail dans 5 secondes...";
     let count = 5;
@@ -176,7 +173,7 @@ async function checkVerification() {
       count--;
       if (count <= 0) {
         clearInterval(timer);
-        window.location.href = "https://mail.google.com";
+        window.location.href = "https:
       } else {
         err.textContent = "✅ Email vérifié ! Redirection vers Gmail dans " + count + " secondes...";
       }
@@ -191,13 +188,9 @@ async function doLogout() {
   location.reload();
 }
 
-// shake animation
 const shakeStyle = document.createElement("style");
 shakeStyle.textContent = "@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}";
 document.head.appendChild(shakeStyle);
-
-
-// ── SAM COMMANDS ──────────────────────────────────────────────
 
 let lastAssistantMessage = "";
 
@@ -215,7 +208,6 @@ async function samHandleCommand(text) {
   const parts = text.trim().split(/\s+/);
   const cmd   = parts[0].toLowerCase();
 
-  // /skill → liste
   if (cmd === "/skill" && parts.length === 1) {
     const r = await fetch("/api/sam/skills");
     const d = await r.json();
@@ -229,13 +221,11 @@ async function samHandleCommand(text) {
     return true;
   }
 
-  // /skill <nom> → activer
   if (cmd === "/skill" && parts.length === 2) {
     await samActivateSkill(parts[1]);
     return true;
   }
 
-  // /load <type> <nom> → charger contexte one-shot
   if (cmd === "/load" && parts.length >= 3) {
     const r = await fetch("/api/sam/load", {
       method: "POST", headers: {"Content-Type":"application/json"},
@@ -247,7 +237,6 @@ async function samHandleCommand(text) {
     return true;
   }
 
-  // /save <type> <nom> → sauvegarder dernière réponse
   if (cmd === "/save" && parts.length >= 3) {
     if (!lastAssistantMessage) {
       showSystemMessage("✗ Aucune réponse assistant à sauvegarder.");
@@ -263,7 +252,6 @@ async function samHandleCommand(text) {
     return true;
   }
 
-  // /ctx → état session
   if (cmd === "/ctx") {
     const r = await fetch("/api/sam/ctx");
     const d = await r.json();
@@ -281,7 +269,7 @@ async function samHandleCommand(text) {
     return true;
   }
 
-  return false; // pas une commande SAM
+  return false;
 }
 
 async function samActivateSkill(nom) {
@@ -299,4 +287,3 @@ async function samDeactivateSkill() {
   showSystemMessage("✓ Skill désactivé.");
 }
 
-// ── FIN SAM COMMANDS ───────────────────────────────────────────
