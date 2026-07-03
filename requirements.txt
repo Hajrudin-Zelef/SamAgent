@@ -1,14 +1,34 @@
 # SamAgent — Dépendances Python
-# stdlib (hashlib, hmac, uuid, threading, json, os, sys, getpass, datetime, smtplib) = pas besoin de pip
 
 # Web framework
 flask>=3.0.0
 
-# WSGI server
-gunicorn>=21.0.0
+# Sessions côté serveur (Redis)
+Flask-Session>=0.8.0
 
-# HTTP client (appels API providers + local Ollama/LM Studio/vLLM)
+# Compression Gzip des réponses HTTP
+Flask-Compress>=1.24
+
+# WSGI server (production)
+gunicorn>=23.0.0
+
+# HTTP client (appels API tous providers)
 requests>=2.31.0
 
-# Chiffrement vault (AES-256-GCM)
+# Chiffrement coffre AES-256-GCM
 cryptography>=42.0.0
+
+# Session / Cache Redis (multi-workers)
+redis>=4.3.0
+
+# Variables d'environnement (.env)
+python-dotenv>=1.0.0
+
+# Middleware WSGI
+Werkzeug>=3.0.0
+
+# Extraction texte PDF
+PyPDF2>=3.0.0
+
+# Recherche web (agent IA)
+duckduckgo_search>=8.0.0
