@@ -112,7 +112,7 @@ async function sendMessage() {
   try {
     const resp = await fetch("/api/stream", {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({provider, model, messages, local_url:localUrl, engine, web_search:webSearch, effort, thinking: _thinking}),
+      body: JSON.stringify({provider, model, messages, local_url:localUrl, engine, web_search:webSearch, effort, thinking: _thinking, conv_memory: conv.memory || ""}),
       signal: currentAbort.signal
     });
     if (!resp.ok) {
@@ -206,6 +206,10 @@ async function sendMessage() {
     }
     conv.messages.push({role:"assistant", content:fullText}); lastAssistantMessage = fullText;
     persistConvs();
+    // Auto-compactage si la conversation devient longue
+    if (conv.messages.length > 35 && conv.memoryEnabled !== false) {
+      _autoCompact(conv);
+    }
   } else {
     const b = document.getElementById(bubbleId);
     if (b && !b.querySelector("[style*='danger']")) {
@@ -318,4 +322,67 @@ if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", _initScrollBtn);
 } else {
   _initScrollBtn();
+}
+
+// ── AUTO-COMPACT (mémoire par conversation) ──────────────────
+async function _autoCompact(conv) {
+  if (!conv || conv.messages.length < 35) return;
+  // Ne compacter que si activé pour cette conversation
+  if (conv.memoryEnabled === false) return;
+
+  const msgsToCompact = conv.messages.slice(0, -15); // tout sauf 15 derniers
+  try {
+    const r = await fetch("/api/sam/memory/compact", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({messages: msgsToCompact})
+    });
+    const d = await r.json();
+    if (d.ok && d.memory) {
+      conv.memory = d.memory;
+      // Garder seulement les 15 derniers messages, la mémoire porte l'essentiel
+      conv.messages = conv.messages.slice(-15);
+      persistConvs();
+    }
+  } catch(e) {
+    // Échec silencieux de la compaction
+  }
+}
+
+// ── RAPPEL CROSS-SESSION ────────────────────────────────────
+async function _recallMemory(query) {
+  // Récupérer toutes les conversations avec leurs mémoires
+  const convsList = Object.entries(conversations || {}).map(([id, c]) => ({
+    id, title: c.title, memory: c.memory || "", messages: c.messages || []
+  }));
+
+  if (!convsList.length) {
+    showSystemMessage("Aucune conversation à parcourir.");
+    return;
+  }
+
+  showSystemMessage("🔍 *Recherche dans vos conversations...*");
+
+  try {
+    const r = await fetch("/api/sam/memory/recall", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({query, conversations: convsList})
+    });
+    const d = await r.json();
+    if (d.ok && d.recall) {
+      // Ajouter le résultat comme message système dans la conversation active
+      const conv = getConv();
+      if (conv) {
+        conv.messages.push({role: "user", content: `[Rappel mémoire] ${query}`});
+        conv.messages.push({role: "assistant", content: d.recall});
+        persistConvs();
+        showSystemMessage("🧠 " + d.recall);
+      }
+    } else {
+      showSystemMessage("✗ " + (d.error || "Aucun résultat trouvé."));
+    }
+  } catch(e) {
+    showSystemMessage("✗ Erreur réseau : " + e.message);
+  }
 }

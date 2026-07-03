@@ -686,52 +686,42 @@ function clearAllHistory() {
   showToast("Historique effacé");
 }
 
-// ── Mémoire persistante (serveur) ─────────────────────
-let _memoryEnabled = false;
-let _memoryContent = "";
-
-async function loadMemoryState() {
-  try {
-    const r = await fetch("/api/sam/memory/status");
-    const d = await r.json();
-    if (d.ok) {
-      _memoryEnabled = d.enabled;
-      _memoryContent = d.memory || "";
-      document.getElementById("memory-toggle").checked = d.enabled;
-      document.getElementById("s-memory-preview").textContent = d.memory
-        ? d.memory
-        : "Aucune mémoire générée pour l'instant.";
-    }
-  } catch(e) {
-    // Fallback silencieux
-  }
+// ── Mémoire (par conversation) ────────────────────────
+function loadMemoryState() {
+  const conv = getConv();
+  const hasMemory = conv && conv.memory;
+  document.getElementById("s-memory-preview").textContent = hasMemory
+    ? conv.memory
+    : "Aucune mémoire pour cette conversation.";
+  document.getElementById("memory-toggle").checked = conv ? conv.memoryEnabled !== false : false;
 }
 
-async function toggleMemoryEnabled(checked) {
-  _memoryEnabled = checked;
-  try {
-    await fetch("/api/sam/memory/toggle", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({enabled: checked})
-    });
-  } catch(e) {}
+function toggleMemoryEnabled(checked) {
+  const conv = getConv();
+  if (!conv) return;
+  conv.memoryEnabled = checked;
+  persistConvs();
 }
 
 async function generateMemory() {
-  showToast("Génération de la mémoire…");
+  const conv = getConv();
+  if (!conv || !conv.messages.length) {
+    showToast("Aucun message dans cette conversation.");
+    return;
+  }
+  showToast("Compactage en cours…");
   try {
-    const r = await fetch("/api/sam/memory/generate", {
+    const r = await fetch("/api/sam/memory/compact", {
       method: "POST",
-      headers: {"Content-Type": "application/json"}
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({messages: conv.messages})
     });
     const d = await r.json();
-    if (d.ok) {
-      _memoryContent = d.memory;
-      _memoryEnabled = true;
-      document.getElementById("memory-toggle").checked = true;
+    if (d.ok && d.memory) {
+      conv.memory = d.memory;
+      persistConvs();
       document.getElementById("s-memory-preview").textContent = d.memory;
-      showToast(`Mémoire générée — ${d.convs} conversations, ${d.msgs} messages`);
+      showToast("Mémoire mise à jour");
     } else {
       showToast("Erreur : " + (d.error || "Génération impossible"));
     }

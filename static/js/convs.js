@@ -2,7 +2,7 @@
 function newConv() {
   purgeEmptyConvs();
   const id = "c" + Date.now();
-  conversations[id] = {title:"Nouvelle conversation", messages:[], favorited:false};
+  conversations[id] = {title:"Nouvelle conversation", messages:[], favorited:false, memory:"", memoryEnabled:true};
   activeConvId = id; renderConvList(); renderChat();
 }
 function purgeEmptyConvs() {
