@@ -292,3 +292,17 @@ function retryLast() {
   document.getElementById("user-input").value = text;
   sendMessage();
 }
+
+function scrollChatToBottom() {
+  const area = document.getElementById("chat-area");
+  area.scrollTo({top: area.scrollHeight, behavior: "smooth"});
+}
+document.addEventListener("DOMContentLoaded", () => {
+  const area = document.getElementById("chat-area");
+  const btn = document.getElementById("scroll-bottom-btn");
+  if (!area || !btn) return;
+  area.addEventListener("scroll", () => {
+    const nearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 80;
+    btn.classList.toggle("show", !nearBottom);
+  });
+});
