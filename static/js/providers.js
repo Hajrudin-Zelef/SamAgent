@@ -2,6 +2,7 @@
 let _effort = "medium";
 let _searchMode = "standard";
 let _showAllProviders = false;
+let _thinking = false;
 
 const _ALL_PROVIDERS = [
   ["nvidia","NVIDIA NIM"],["groq","Groq"],["openrouter","OpenRouter"],
@@ -181,11 +182,74 @@ function closeAllSubmenus() {
   document.querySelectorAll(".cd-submenu.open").forEach(s => s.classList.remove("open"));
 }
 
+// ── THINKING MODE ─────────────────────────────────────
+function toggleThinking() {
+  _thinking = !_thinking;
+  const toggle = document.getElementById("thinking-toggle");
+  if (toggle) toggle.checked = _thinking;
+  const item = document.getElementById("cd-thinking-item");
+  if (item) item.classList.toggle("active", _thinking);
+  if (_thinking) {
+    showThinkingBadge();
+  } else {
+    hideThinkingBadge();
+  }
+  closeAllSubmenus();
+}
+
+function showThinkingBadge() {
+  let badge = document.getElementById("thinking-badge");
+  if (!badge) {
+    badge = document.createElement("div");
+    badge.id = "thinking-badge";
+    badge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M12 2a5 5 0 0 0-5 5c0 2 1 3 1 3h8s1-1 1-3a5 5 0 0 0-5-5z"/><line x1="12" y1="10" x2="12" y2="14"/><line x1="9" y1="15" x2="15" y2="15"/></svg> Raisonnement étendu`;
+    badge.style.cssText = "display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;background:rgba(var(--accent-rgb),0.12);border:1px solid rgba(var(--accent-rgb),0.25);font-size:.7rem;color:var(--accent2);margin-left:8px;white-space:nowrap;";
+    document.getElementById("cd-mode-label").after(badge);
+  }
+  badge.style.display = "flex";
+}
+
+function hideThinkingBadge() {
+  const badge = document.getElementById("thinking-badge");
+  if (badge) badge.style.display = "none";
+}
+
 // ── FILE UPLOAD ────────────────────────────────────────
+// All image extensions supported for vision routing
+const _IMAGE_EXTS = new Set(["jpg","jpeg","png","gif","webp","bmp","svg","avif","tiff","tif","heic","heif","ico"]);
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 async function uploadFile(input) {
   const file = input.files[0];
   if (!file) return;
-  if (file.size > 5*1024*1024) { showToast("Fichier trop volumineux (max 5 Mo)"); input.value = ""; return; }
+  if (file.size > 10*1024*1024) { showToast("Fichier trop volumineux (max 10 Mo)"); input.value = ""; return; }
+
+  const ext = file.name.split(".").pop().toLowerCase();
+
+  // Image files → base64 + vision routing
+  if (_IMAGE_EXTS.has(ext)) {
+    try {
+      const b64 = await fileToBase64(file);
+      const conv = getConv();
+      if (conv) {
+        conv.messages.push({ role:"user", content: `[IMAGE_BASE64:${b64}]\n\nAnalyse cette image.` });
+        appendMsg("user", `📷 **${file.name}** ajouté comme image.`);
+        renderConvList(); persistConvs(); showToast(`📷 ${file.name} ajouté`);
+      }
+    } catch(e) { showToast("Erreur image: " + e.message); }
+    input.value = "";
+    return;
+  }
+
+  // Non-image files → upload to server for text extraction
   const form = new FormData(); form.append("file", file);
   try {
     const r = await fetch("/api/upload", { method:"POST", body: form });

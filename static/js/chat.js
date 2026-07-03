@@ -112,9 +112,14 @@ async function sendMessage() {
   try {
     const resp = await fetch("/api/stream", {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({provider, model, messages, local_url:localUrl, engine, web_search:webSearch, effort}),
+      body: JSON.stringify({provider, model, messages, local_url:localUrl, engine, web_search:webSearch, effort, thinking: _thinking}),
       signal: currentAbort.signal
     });
+    if (!resp.ok) {
+      const b = document.getElementById(bubbleId);
+      if (b) b.innerHTML = `<span style="color:var(--danger);font-size:.85rem">⚠ Erreur serveur HTTP ${resp.status}</span>`;
+      throw new Error("HTTP " + resp.status);
+    }
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
     let buffer = "";
