@@ -17,6 +17,92 @@ def _get_api_key(sid, provider_key):
     return sess["secrets"].get("api_keys", {}).get(pname)
 
 
+# ── FreeLLM auto-routing tiers ─────────────────────────────────
+FRELLM_LIGHT = [
+    "qwen/qwen3-coder:free",
+    "qwen/qwen3-next-80b-a3b-instruct:free",
+    "arcee-ai/trinity-large-thinking:free",
+    "openai/gpt-oss-120b:free",
+    "baidu/cobuddy:free",
+    "z-ai/glm-4.5-air:free",
+    "poolside/laguna-m.1:free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "nousresearch/hermes-3-llama-3.1-405b:free",
+    "openai/gpt-oss-20b:free",
+    "google/gemma-4-31b-it:free",
+    "nvidia/nemotron-3-super-120b-a12b:free",
+    "nvidia/nemotron-3-nano-30b-a3b:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "poolside/laguna-xs.2:free",
+    "nvidia/nemotron-nano-9b-v2:free",
+    "liquid/lfm-2.5-1.2b-instruct:free",
+    "liquid/lfm-2.5-1.2b-thinking:free",
+    "minimax/minimax-m2.5:free",
+    "llama-3.1-8b-instant",
+]
+
+FRELLM_MEDIUM = [
+    "openai/gpt-oss-20b",
+    "groq/compound-mini",
+    "openai/gpt-oss-safeguard-20b",
+    "qwen/qwen3-32b",
+    "groq/compound",
+    "openai/gpt-oss-120b",
+    "llama-3.3-70b-versatile",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "meta/llama-3.3-70b-instruct",
+    "meta/llama-3.1-70b-instruct",
+    "nvidia/nemotron-3-nano-30b-a3b",
+    "google/gemma-4-31b-it",
+    "minimaxai/minimax-m2.7",
+]
+
+FRELLM_LARGE = [
+    "qwen/qwen3-coder-480b-a35b-instruct",
+    "deepseek-ai/deepseek-v4-flash",
+    "deepseek-ai/deepseek-v4-pro",
+    "mistralai/mistral-large-3-675b-instruct-2512",
+    "moonshotai/kimi-k2.6",
+    "openrouter/owl-alpha",
+    "z-ai/glm-5.1",
+    "meta/llama-4-maverick-17b-128e-instruct",
+    "nvidia/nemotron-3-super-120b-a12b",
+]
+
+FRELLM_TIERS = {
+    "light": FRELLM_LIGHT,
+    "medium": FRELLM_MEDIUM,
+    "large": FRELLM_LARGE,
+}
+
+# Keywords for search detection (module-level to avoid Python scoping issues)
+NO_KNOW = ("je ne sais pas", "je n'ai pas", "pas d'information",
+           "mes connaissances", "i don't know", "i'm not sure",
+           "connaissance", "coupure", "cutoff")
+
+def _classify_query(messages):
+    user_msg = ""
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            user_msg = m.get("content", "")
+            break
+    length = len(user_msg)
+    if length < 80:
+        return "light"
+    code_kw = ("```", "def ", "function ", "class ", "import ", "const ",
+               "implement", "cree un", "ecris un", "code", "programme", "algorithme")
+    analysis_kw = ("analyse", "compare", "explique en detail", "raisonne", "pourquoi",
+                   "comment fonctionne", "difference", "architecture", "conception")
+    has_code = any(k in user_msg.lower() for k in code_kw)
+    has_analysis = any(k in user_msg.lower() for k in analysis_kw)
+    if length > 500 or (length > 200 and (has_code or has_analysis)):
+        return "large"
+    if length > 150 or has_code or has_analysis:
+        return "medium"
+    return "light"
+
+
 @session_bp.route("/api/login", methods=["POST"])
 def api_login():
     data = request.json
@@ -161,22 +247,103 @@ def api_stream():
             "max_tokens":  4096,
             "stream":      True,
         }
-        # Detect effective model for auto-routing
-        effective_model_name = model
+        # Auto-routing FreeLLM
         if provider == "freellm" and model == "auto":
+            from copy import deepcopy
+            tier = _classify_query(messages)
+            model_list = FRELLM_TIERS[tier]
+            routing = sess.setdefault("freellm_routing", {})
+            last_model = routing.get(f"{tier}_last")
+            # Round-robin: start after the last used model
+            if last_model and last_model in model_list:
+                idx = (model_list.index(last_model) + 1) % len(model_list)
+            else:
+                idx = 0
+            candidates = model_list[idx:] + model_list[:idx]
+            chosen = None
+            r = None
+            for candidate in candidates:
+                try:
+                    r = req.post(url, headers=headers,
+                        json={**deepcopy(payload), "model": candidate, "messages": messages},
+                        stream=True, timeout=(5, 15))
+                    r.raise_for_status()
+                    chosen = candidate
+                    break
+                except Exception:
+                    r = None
+                    continue
+            if not chosen:
+                yield "data: " + json.dumps({"error": "Modele FreeLLMAPI indisponible (timeout)"}) + "\n\n"
+                return
+            # Persist routing state
+            routing[f"{tier}_last"] = chosen
+            sess["freellm_routing"] = routing
+            set_sess(sid, sess)
+            effective_model_name = chosen
+            # Stream first response in real-time
+            full = ""
+            for line in r.iter_lines():
+                if line:
+                    line = line.decode("utf-8")
+                    if line.startswith("data: "):
+                        d = line[6:]
+                        if d.strip() == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(d)
+                            c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                            if c:
+                                full += c
+                                yield "data: " + json.dumps({"content": c}) + "\n\n"
+                        except Exception:
+                            pass
+            # Web search detection
+            should_search = web_search_enabled or (full and any(k in full.lower() for k in NO_KNOW))
+            if not should_search:
+                yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
+                yield "data: [DONE]\n\n"
+                return
+            # Search follow-up with same model
+            if full:
+                yield "data: " + json.dumps({"content": full}) + "\n\n"
+            yield "data: " + json.dumps({"content": "\n\n\U0001f50d *Recherche web en cours...*\n\n"}) + "\n\n"
             try:
-                probe = {**payload, "messages": messages[-1:], "stream": False, "max_tokens": 1}
-                with req.post(url, headers=headers, json=probe, timeout=10) as pr:
-                    if pr.ok:
-                        pd = pr.json()
-                        if pd.get("model"):
-                            effective_model_name = pd["model"]
-            except:
-                pass
+                from agent_ia.search import web_search
+                results = web_search(messages[-1].get("content", ""))
+                if results:
+                    user_q = messages[-1].get("content", "")
+                    injected = (
+                        f"L'utilisateur a demand\u00e9 : {user_q}\n\n"
+                        f"Voici des r\u00e9sultats web r\u00e9cents :\n{results}\n\n"
+                        "R\u00e9ponds en te basant sur ces r\u00e9sultats."
+                    )
+                    msgs2 = messages[:-1] + [{"role": "user", "content": injected}]
+                    with req.post(url, headers=headers,
+                        json={**deepcopy(payload), "model": chosen, "messages": msgs2},
+                        stream=True, timeout=90) as r2:
+                        r2.raise_for_status()
+                        for line in r2.iter_lines():
+                            if line:
+                                line = line.decode("utf-8")
+                                if line.startswith("data: "):
+                                    d = line[6:]
+                                    if d.strip() == "[DONE]":
+                                        break
+                                    try:
+                                        chunk = json.loads(d)
+                                        c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                                        if c:
+                                            yield "data: " + json.dumps({"content": c}) + "\n\n"
+                                    except Exception:
+                                        pass
+            except Exception as e:
+                yield "data: " + json.dumps({"content": f"[Search erreur: {e}]"}) + "\n\n"
+            yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
+            yield "data: [DONE]\n\n"
+            return
+        effective_model_name = model
 
-        NO_KNOW = ("je ne sais pas", "je n'ai pas", "pas d'information",
-                   "mes connaissances", "i don't know", "i'm not sure",
-                   "connaissance", "coupure", "cutoff")
 
         def _stream_api(msgs):
             full = ""
