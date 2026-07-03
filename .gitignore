@@ -28,12 +28,16 @@ historique/
 .vscode/
 .idea/
 
+# Webhook autonome (clé API en dur)
+webhook.py
+
 # OS
 .DS_Store
 Thumbs.db
 
 # Documentation privée
 README_PRIVE.md
+Documentation.md
 docs/
 
 # Scripts sensibles
