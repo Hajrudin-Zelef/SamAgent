@@ -53,7 +53,7 @@ function appendMsg(role, content, scroll=true) {
     <div class="bubble">${escHtml(content)}</div>`;
   }
   area.appendChild(div);
-  if (role==="assistant") addCopyButtons(div);
+  if (role==="assistant") { addCopyButtons(div); enhanceCallouts(div); enhanceCheckboxes(div); }
   hlCode(div);
   if (scroll) scrollBottom();
   return div;
@@ -83,18 +83,96 @@ function hlCode(el) {
 }
 function addCopyButtons(el) {
   el.querySelectorAll("pre").forEach(pre => {
-    if (pre.querySelector(".copy-btn")) return;
-    const btn = document.createElement("button");
-    btn.className = "copy-btn";
-    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Copier`;
-    btn.onclick = () => {
-      const code = pre.querySelector("code")?.innerText || pre.innerText;
-      navigator.clipboard.writeText(code).then(() => {
-        btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Copié`;
-        setTimeout(()=>{ btn.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Copier`; }, 2000);
+    if (pre.querySelector(".code-toolbar")) return;
+    const code = pre.querySelector("code");
+    let lang = "";
+    if (code) {
+      const m = (code.className||"").match(/language-(\w+)/);
+      if (m) lang = m[1];
+    }
+    const bar = document.createElement("div");
+    bar.className = "code-toolbar";
+
+    const label = document.createElement("span");
+    label.className = "code-lang-label";
+    label.textContent = lang || "text";
+    bar.appendChild(label);
+
+    const actions = document.createElement("div");
+    actions.className = "code-actions";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.className = "copy-btn";
+    copyBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+    copyBtn.title = "Copier";
+    copyBtn.onclick = () => {
+      const txt = code?.innerText || pre.innerText;
+      navigator.clipboard.writeText(txt).then(() => {
+        copyBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>`;
+        setTimeout(()=>{ copyBtn.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`; }, 2000);
       });
     };
-    pre.appendChild(btn);
+
+    const dlBtn = document.createElement("button");
+    dlBtn.className = "copy-btn";
+    dlBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+    dlBtn.title = "Télécharger";
+    dlBtn.onclick = () => {
+      const txt = code?.innerText || pre.innerText;
+      const ext = {python:"py",javascript:"js",js:"js",bash:"sh",shell:"sh",yaml:"yml",json:"json",html:"html",css:"css",sql:"sql",java:"java",c:"c",cpp:"cpp"}[lang] || "txt";
+      const blob = new Blob([txt], {type:"text/plain"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "code." + ext;
+      a.click();
+    };
+
+    actions.appendChild(copyBtn);
+    actions.appendChild(dlBtn);
+    bar.appendChild(actions);
+    pre.insertBefore(bar, pre.firstChild);
+  });
+}
+const _CALLOUT_ICONS = {
+  warning: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  success: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
+  lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1.5"/></svg>`,
+  info: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+};
+
+function enhanceCallouts(el) {
+  (el||document).querySelectorAll(".bubble blockquote").forEach(bq => {
+    if (bq.dataset.enhanced) return;
+    const txt = bq.textContent.trim();
+    let type = null;
+    if (/^(🛡️|⚡|⚠️|⚠)/.test(txt)) type = "warning";
+    else if (/^(✨|🏆|👑|✅|☑️)/.test(txt)) type = "success";
+    else if (/^(🗝️|🔐|🔒)/.test(txt)) type = "lock";
+    else if (/^(💎|🌟|ℹ️|💡)/.test(txt)) type = "info";
+    if (type) {
+      bq.classList.add("callout", "callout-"+type);
+      bq.dataset.enhanced = "1";
+      const icon = document.createElement("span");
+      icon.className = "callout-icon";
+      icon.innerHTML = _CALLOUT_ICONS[type];
+      bq.prepend(icon);
+    }
+  });
+}
+function enhanceCheckboxes(el) {
+  (el||document).querySelectorAll(".bubble li").forEach(li => {
+    const txt = li.textContent;
+    if (li.dataset.enhanced) return;
+    if (/^\s*\[( |x|X)\]\s*/.test(txt)) {
+      const checked = /^\s*\[(x|X)\]/.test(txt);
+      li.innerHTML = li.innerHTML.replace(/^\s*\[( |x|X)\]\s*/, "");
+      const box = document.createElement("span");
+      box.className = "md-checkbox" + (checked ? " checked" : "");
+      box.innerHTML = checked ? "✓" : "";
+      li.prepend(box);
+      li.classList.add("md-task-item");
+      li.dataset.enhanced = "1";
+    }
   });
 }
 
