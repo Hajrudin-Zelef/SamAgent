@@ -8,9 +8,18 @@ const _ALL_PROVIDERS = [
   ["nvidia","NVIDIA NIM"],["groq","Groq"],["openrouter","OpenRouter"],
   ["deepseek","DeepSeek"],["freellm","FreeLLMAPI"],["local","Local"],
 ];
-const _PROVIDER_ALIAS = { freellm:"Auto", local:"Approfondi" };
 const _HIDDEN_PROVIDER_IDS = new Set(["nvidia","groq","openrouter","deepseek"]);
-const _MODE_ORDER = ["freellm","local"];
+
+// Modes : display alias → provider mapping
+const _MODES = [
+  { key: "auto",      alias: "Auto",      provider: "freellm" },
+  { key: "flash",     alias: "Flash",     provider: "groq" },
+  { key: "moyen",     alias: "Moyen",     provider: "openrouter" },
+  { key: "raisonner", alias: "Raisonner", provider: "deepseek" },
+  { key: "coder",     alias: "Coder",     provider: "local" },
+];
+let _currentMode = "auto";
+
 const _ENGINE_URLS = {ollama:"http://localhost:11434", lmstudio:"http://localhost:1234", llamacpp:"http://localhost:8084"};
 const _ENGINE_NAMES = {ollama:"Ollama", lmstudio:"LM Studio", llamacpp:"llama.cpp"};
 const _EFFORT_NAMES = {low:"Faible", medium:"Moyen", high:"Haut"};
@@ -20,6 +29,50 @@ function getVisibleProviders() {
   return _showAllProviders ? _ALL_PROVIDERS : _ALL_PROVIDERS.filter(([id]) => !_HIDDEN_PROVIDER_IDS.has(id));
 }
 
+function _applyMode(key) {
+  _currentMode = key;
+  const mode = _MODES.find(m => m.key === key);
+  if (!mode) return;
+
+  const psel = document.getElementById("provider-sel");
+  psel.value = mode.provider;
+  psel.dispatchEvent(new Event("change"));
+  onProviderChange();
+
+  // Forcer le modèle "auto" sauf pour local
+  const msel = document.getElementById("model-sel");
+  if (mode.provider === "local") {
+    document.getElementById("local-engine").value = "llamacpp";
+    document.getElementById("local-engine").dispatchEvent(new Event("change"));
+    onEngineChange();
+  } else {
+    msel.value = "auto";
+  }
+
+  document.getElementById("cd-mode-label").textContent = mode.alias;
+  buildModeSubmenu();
+  updateThinkingVisibility();
+}
+
+function updateThinkingVisibility() {
+  const item = document.getElementById("cd-thinking-item");
+  if (!item) return;
+  // Visible dans tous les modes, mais étiquette adaptée
+  if (_thinking) showThinkingBadge(); else hideThinkingBadge();
+}
+
+function getCurrentMode() {
+  return _currentMode;
+}
+
+function onModeClick() {
+  const idx = _MODES.findIndex(m => m.key === _currentMode);
+  const next = _MODES[(idx + 1) % _MODES.length];
+  _applyMode(next.key);
+  closeAllSubmenus();
+}
+
+// ── PROVIDER HELPERS ────────────────────────────────
 function populateModels() {
   const psel = document.getElementById("provider-sel");
   const msel = document.getElementById("model-sel");
@@ -32,8 +85,6 @@ function populateModels() {
 
 function onProviderChange() {
   const psel = document.getElementById("provider-sel");
-  const pv = psel.options[psel.selectedIndex];
-  document.getElementById("cd-mode-label").textContent = _PROVIDER_ALIAS[psel.value] || (pv ? pv.text : "Auto");
   if (psel.value === "local") {
     fetchLocalModels();
     return;
@@ -41,11 +92,8 @@ function onProviderChange() {
   populateModels();
   const msel = document.getElementById("model-sel");
   if (msel.options.length) msel.selectedIndex = 0;
-  // Auto mode : always force model to "auto" for automatic routing
-  if (psel.value === "freellm") {
-    msel.value = "auto";
-  }
 }
+
 function onEngineChange() {
   const e = document.getElementById("local-engine").value;
   document.getElementById("local-url").value = _ENGINE_URLS[e] || "http://localhost:11434";
@@ -72,17 +120,6 @@ async function fetchLocalModels() {
   } catch(e) {
     const o = document.createElement("option"); o.value=""; o.textContent="Erreur connexion "+engine; msel.appendChild(o);
   }
-}
-
-// ── MODE cycle ─────────────────────────────────────────
-function onModeClick() {
-  const psel = document.getElementById("provider-sel");
-  let idx = _MODE_ORDER.indexOf(psel.value);
-  idx = (idx + 1) % _MODE_ORDER.length;
-  psel.value = _MODE_ORDER[idx];
-  psel.dispatchEvent(new Event("change"));
-  onProviderChange();
-  closeAllSubmenus();
 }
 
 // ── SUBMENU SYSTEM ─────────────────────────────────────
@@ -270,24 +307,18 @@ function buildModeSubmenu() {
   const sub = document.getElementById("cd-sub-mode");
   if (!sub) return;
   sub.innerHTML = "";
-  const psel = document.getElementById("provider-sel");
-  getVisibleProviders().forEach(([id, label]) => {
+  _MODES.forEach(m => {
     const d = document.createElement("div");
-    d.className = "cs-option" + (psel.value === id ? " data-selected" : "");
-    d.dataset.value = id;
-    if (psel.value === id) d.dataset.selected = "";
-    const alias = _PROVIDER_ALIAS[id] || label;
-    d.textContent = id === "freellm" ? (alias + " — routage automatique") : label;
-    d.onclick = e => { e.stopPropagation(); selectModeProvider(id); };
+    d.className = "cs-option" + (m.key === _currentMode ? " data-selected" : "");
+    d.dataset.value = m.key;
+    if (m.key === _currentMode) d.dataset.selected = "";
+    d.textContent = m.alias;
+    d.onclick = e => { e.stopPropagation(); selectModeProvider(m.key); };
     sub.appendChild(d);
   });
 }
-function selectModeProvider(id) {
-  const psel = document.getElementById("provider-sel");
-  psel.value = id;
-  psel.dispatchEvent(new Event("change"));
-  onProviderChange();
-  buildModeSubmenu();
+function selectModeProvider(key) {
+  _applyMode(key);
   closeAllSubmenus();
 }
 
@@ -716,10 +747,7 @@ function initApp() {
   getVisibleProviders().forEach(([id, label]) => {
     const o = document.createElement("option"); o.value = id; o.textContent = label; psel.appendChild(o);
   });
-  document.getElementById("cd-mode-label").textContent = _PROVIDER_ALIAS[psel.value] || "Auto";
-  onProviderChange();
-  if (psel.value === "local") fetchLocalModels();
-  onEngineChange();
+  _applyMode("auto");  // Start in Auto mode
   const sv = document.getElementById("profile-sel").options[document.getElementById("profile-sel").selectedIndex];
   document.getElementById("cd-profile-label").textContent = sv ? sv.text : "Assistant général";
   document.getElementById("cd-effort-label").textContent = _EFFORT_NAMES[_effort];

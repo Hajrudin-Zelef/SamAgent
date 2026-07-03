@@ -1,4 +1,4 @@
-const CACHE = 'samagent-v9';
+const CACHE = 'samagent-v10';
 const STATIC = [
   '/static/css/style.css',
   '/static/js/ui.js',

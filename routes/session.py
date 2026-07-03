@@ -106,6 +106,28 @@ FRELLM_REASONING = [
     "meta-llama/llama-4-scout-17b-16e-instruct",
 ]
 
+# Groq Flash — 3 modèles rapides pour le mode Flash
+GROQ_FLASH = [
+    "llama-3.1-8b-instant",
+    "llama-3.3-70b-versatile",
+    "gemma2-9b-it",
+]
+
+# OpenRouter Moyen — 5 modèles les plus économes
+OPENROUTER_MOYEN = [
+    "qwen/qwen3-30b-a3b",
+    "google/gemma-3-27b-it",
+    "microsoft/phi-4",
+    "mistralai/mistral-small-3.1",
+    "qwen/qwq-32b",
+]
+
+# DeepSeek Raisonner
+DEEPSEEK_RAISONNER = {
+    "thinking": "deepseek-v4-pro",
+    "normal": "deepseek-v4-flash",
+}
+
 # Keywords for search detection (module-level to avoid Python scoping issues)
 NO_KNOW = ("je ne sais pas", "je n'ai pas", "pas d'information",
            "mes connaissances", "i don't know", "i'm not sure",
@@ -465,7 +487,194 @@ def api_stream():
             yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
             yield "data: [DONE]\n\n"
             return
-        effective_model_name = model
+
+        # ── Groq Flash auto-routing ────────────────────
+        if provider == "groq" and model == "auto":
+            from copy import deepcopy
+            routing = sess.setdefault("groq_routing", {})
+            last_model = routing.get("flash_last")
+            ml = GROQ_FLASH
+            if last_model and last_model in ml:
+                idx = (ml.index(last_model) + 1) % len(ml)
+            else:
+                idx = 0
+            candidates = ml[idx:] + ml[:idx]
+            chosen = None
+            r = None
+            for candidate in candidates:
+                try:
+                    r = req.post(url, headers=headers,
+                        json={**deepcopy(payload), "model": candidate, "messages": messages},
+                        stream=True, timeout=(5, 15))
+                    r.raise_for_status()
+                    chosen = candidate
+                    break
+                except Exception:
+                    r = None
+                    continue
+            if not chosen:
+                yield "data: " + json.dumps({"error": "Aucun modèle Groq disponible (timeout)"}) + "\n\n"
+                return
+            routing["flash_last"] = chosen
+            sess["groq_routing"] = routing
+            set_sess(sid, sess)
+            effective_model_name = chosen
+            full = ""
+            for line in r.iter_lines():
+                if line:
+                    line = line.decode("utf-8")
+                    if line.startswith("data: "):
+                        d = line[6:]
+                        if d.strip() == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(d)
+                            c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                            if c:
+                                full += c
+                                yield "data: " + json.dumps({"content": c}) + "\n\n"
+                        except Exception:
+                            pass
+            should_search = web_search_enabled or (full and any(k in full.lower() for k in NO_KNOW))
+            if not should_search:
+                yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
+                yield "data: [DONE]\n\n"
+                return
+            if full:
+                yield "data: " + json.dumps({"content": full}) + "\n\n"
+            yield "data: " + json.dumps({"content": "\n\n🔍 *Recherche web en cours...*\n\n"}) + "\n\n"
+            try:
+                from agent_ia.search import web_search
+                results = web_search(messages[-1].get("content", ""))
+                if results:
+                    user_q = messages[-1].get("content", "")
+                    injected = (
+                        f"L'utilisateur a demandé : {user_q}\n\n"
+                        f"Voici des résultats web récents :\n{results}\n\n"
+                        "Réponds en te basant sur ces résultats."
+                    )
+                    msgs2 = messages[:-1] + [{"role": "user", "content": injected}]
+                    with req.post(url, headers=headers,
+                        json={**deepcopy(payload), "model": chosen, "messages": msgs2},
+                        stream=True, timeout=90) as r2:
+                        r2.raise_for_status()
+                        for line in r2.iter_lines():
+                            if line:
+                                line = line.decode("utf-8")
+                                if line.startswith("data: "):
+                                    d = line[6:]
+                                    if d.strip() == "[DONE]":
+                                        break
+                                    try:
+                                        chunk = json.loads(d)
+                                        c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                                        if c:
+                                            yield "data: " + json.dumps({"content": c}) + "\n\n"
+                                    except Exception:
+                                        pass
+            except Exception as e:
+                yield "data: " + json.dumps({"content": f"[Search erreur: {e}]"}) + "\n\n"
+            yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
+            yield "data: [DONE]\n\n"
+            return
+
+        # ── OpenRouter Moyen auto-routing ──────────────
+        if provider == "openrouter" and model == "auto":
+            from copy import deepcopy
+            routing = sess.setdefault("openrouter_routing", {})
+            last_model = routing.get("moyen_last")
+            ml = OPENROUTER_MOYEN
+            if last_model and last_model in ml:
+                idx = (ml.index(last_model) + 1) % len(ml)
+            else:
+                idx = 0
+            candidates = ml[idx:] + ml[:idx]
+            chosen = None
+            r = None
+            for candidate in candidates:
+                try:
+                    r = req.post(url, headers=headers,
+                        json={**deepcopy(payload), "model": candidate, "messages": messages},
+                        stream=True, timeout=(5, 15))
+                    r.raise_for_status()
+                    chosen = candidate
+                    break
+                except Exception:
+                    r = None
+                    continue
+            if not chosen:
+                yield "data: " + json.dumps({"error": "Aucun modèle OpenRouter disponible (timeout)"}) + "\n\n"
+                return
+            routing["moyen_last"] = chosen
+            sess["openrouter_routing"] = routing
+            set_sess(sid, sess)
+            effective_model_name = chosen
+            full = ""
+            for line in r.iter_lines():
+                if line:
+                    line = line.decode("utf-8")
+                    if line.startswith("data: "):
+                        d = line[6:]
+                        if d.strip() == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(d)
+                            c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                            if c:
+                                full += c
+                                yield "data: " + json.dumps({"content": c}) + "\n\n"
+                        except Exception:
+                            pass
+            should_search = web_search_enabled or (full and any(k in full.lower() for k in NO_KNOW))
+            if not should_search:
+                yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
+                yield "data: [DONE]\n\n"
+                return
+            if full:
+                yield "data: " + json.dumps({"content": full}) + "\n\n"
+            yield "data: " + json.dumps({"content": "\n\n🔍 *Recherche web en cours...*\n\n"}) + "\n\n"
+            try:
+                from agent_ia.search import web_search
+                results = web_search(messages[-1].get("content", ""))
+                if results:
+                    user_q = messages[-1].get("content", "")
+                    injected = (
+                        f"L'utilisateur a demandé : {user_q}\n\n"
+                        f"Voici des résultats web récents :\n{results}\n\n"
+                        "Réponds en te basant sur ces résultats."
+                    )
+                    msgs2 = messages[:-1] + [{"role": "user", "content": injected}]
+                    with req.post(url, headers=headers,
+                        json={**deepcopy(payload), "model": chosen, "messages": msgs2},
+                        stream=True, timeout=90) as r2:
+                        r2.raise_for_status()
+                        for line in r2.iter_lines():
+                            if line:
+                                line = line.decode("utf-8")
+                                if line.startswith("data: "):
+                                    d = line[6:]
+                                    if d.strip() == "[DONE]":
+                                        break
+                                    try:
+                                        chunk = json.loads(d)
+                                        c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                                        if c:
+                                            yield "data: " + json.dumps({"content": c}) + "\n\n"
+                                    except Exception:
+                                        pass
+            except Exception as e:
+                yield "data: " + json.dumps({"content": f"[Search erreur: {e}]"}) + "\n\n"
+            yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
+            yield "data: [DONE]\n\n"
+            return
+
+        # ── DeepSeek Raisonner ──────────────────────────
+        if provider == "deepseek" and model == "auto":
+            payload["model"] = "deepseek-v4-pro"
+            if thinking_mode:
+                payload["max_tokens"] = 8192
+
+        effective_model_name = payload.get("model", model)
 
 
         def _stream_api(msgs):
