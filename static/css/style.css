@@ -691,6 +691,30 @@ input[type="password"]::-ms-clear { display: none; }
 .dark .cd-check { color: #60a5fa !important; }
 .cd-toggle-item.active .cd-check { display: block; }
 
+/* Thinking mode toggle switch */
+.cd-toggle-wrap { cursor: pointer; display: flex; align-items: center; flex-shrink: 0; margin-left: auto; }
+.cd-toggle-wrap input { display: none; }
+.cd-toggle-track {
+  width: 34px; height: 18px; border-radius: 10px;
+  background: var(--bg4); border: 1px solid var(--border2);
+  position: relative; transition: all .2s ease; cursor: pointer;
+}
+.cd-toggle-track::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text3); transition: all .2s ease;
+}
+.cd-toggle-wrap input:checked + .cd-toggle-track {
+  background: rgba(var(--accent-rgb),0.2);
+  border-color: var(--accent);
+}
+.cd-toggle-wrap input:checked + .cd-toggle-track::after {
+  background: var(--accent);
+  transform: translateX(16px);
+  box-shadow: 0 0 8px rgba(var(--accent-rgb),0.6);
+}
+#cd-thinking-item.active { color: var(--accent2); }
+
 /* Submenu flyout */
 .cd-sub-wrap { position: relative; }
 .cd-submenu {

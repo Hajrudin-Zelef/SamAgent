@@ -1,4 +1,4 @@
-import os, json, uuid
+import os, json, uuid, re
 from datetime import datetime
 import requests as req
 from flask import Blueprint, request, jsonify, session, Response
@@ -76,10 +76,82 @@ FRELLM_TIERS = {
     "large": FRELLM_LARGE,
 }
 
+# Vision-capable models for image/document analysis
+FRELLM_VISION = [
+    "meta/llama-4-maverick-17b-128e-instruct",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "qwen/qwen3-coder-480b-a35b-instruct",
+    "deepseek-ai/deepseek-v4-flash",
+    "deepseek-ai/deepseek-v4-pro",
+    "mistralai/mistral-large-3-675b-instruct-2512",
+    "moonshotai/kimi-k2.6",
+    "z-ai/glm-5.1",
+    "openrouter/owl-alpha",
+]
+
+# Reasoning/thinking models — top-tier reasoning from FreeLLM
+FRELLM_REASONING = [
+    "deepseek-ai/deepseek-v4-pro",
+    "deepseek-ai/deepseek-v4-flash",
+    "qwen/qwen3-coder-480b-a35b-instruct",
+    "mistralai/mistral-large-3-675b-instruct-2512",
+    "moonshotai/kimi-k2.6",
+    "meta/llama-4-maverick-17b-128e-instruct",
+    "nvidia/nemotron-3-super-120b-a12b",
+    "arcee-ai/trinity-large-thinking:free",
+    "nvidia/nemotron-3-nano-30b-a3b-reasoning:free",
+    "liquid/lfm-2.5-1.2b-thinking:free",
+    "z-ai/glm-5.1",
+    "openrouter/owl-alpha",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+]
+
 # Keywords for search detection (module-level to avoid Python scoping issues)
 NO_KNOW = ("je ne sais pas", "je n'ai pas", "pas d'information",
            "mes connaissances", "i don't know", "i'm not sure",
            "connaissance", "coupure", "cutoff")
+
+def _has_uploaded_content(messages):
+    """Check if any user message contains uploaded file/image content."""
+    for m in messages:
+        if m.get("role") == "user":
+            content = m.get("content", "")
+            if isinstance(content, str):
+                if content.startswith(("[Contenu du fichier:", "[Fichier binaire:", "[IMAGE_BASE64:")):
+                    return True
+    return False
+
+def _needs_vision_format(messages):
+    """Check if any user message contains image base64 data."""
+    for m in messages:
+        if m.get("role") == "user":
+            content = m.get("content", "")
+            if isinstance(content, str) and "[IMAGE_BASE64:" in content:
+                return True
+    return False
+
+def _format_vision_messages(messages):
+    """Convert [IMAGE_BASE64:...] markers to OpenAI vision format."""
+    pattern = r'\[IMAGE_BASE64:([^\]]+)\]'
+    formatted = []
+    for m in messages:
+        content = m.get("content", "")
+        if isinstance(content, str) and "[IMAGE_BASE64:" in content:
+            parts = re.split(pattern, content)
+            content_parts = []
+            for i, part in enumerate(parts):
+                if i % 2 == 0:
+                    txt = part.strip()
+                    if txt:
+                        content_parts.append({"type": "text", "text": txt})
+                else:
+                    content_parts.append({"type": "image_url", "image_url": {"url": part}})
+            if not content_parts:
+                content_parts.append({"type": "text", "text": ""})
+            formatted.append({"role": m["role"], "content": content_parts})
+        else:
+            formatted.append(m)
+    return formatted
 
 def _classify_query(messages):
     user_msg = ""
@@ -145,12 +217,12 @@ def api_stream():
     engine   = data.get("engine", "ollama")
     web_search_enabled = data.get("web_search", False)
     effort   = data.get("effort", "medium")
-
-    # Map effort to temperature
-    temp_map = {"low": 0.7, "medium": 0.3, "high": 0.1}
-    temperature = temp_map.get(effort, 0.3)
+    thinking_mode = data.get("thinking", False)
 
     def generate():
+        # Map effort to temperature
+        temp_map = {"low": 0.7, "medium": 0.3, "high": 0.1}
+        temperature = temp_map.get(effort, 0.3)
         # 1. Skill actif → injecté dans le system prompt
         sam_skill = sess.get("sam_skill") if sess else None
         if sam_skill and messages:
@@ -181,6 +253,8 @@ def api_stream():
         is_local = PROVIDERS[provider]["local"]
 
         if is_local:
+            if thinking_mode:
+                temperature = 0.0
             if engine == "ollama":
                 url     = local_url.rstrip("/") + "/api/chat"
                 payload = {"model": model, "messages": messages, "stream": True}
@@ -205,6 +279,8 @@ def api_stream():
                 url     = local_url.rstrip("/") + "/v1/chat/completions"
                 headers = {"Content-Type": "application/json"}
                 payload = {"model": model, "messages": messages, "stream": True}
+                if thinking_mode:
+                    payload["temperature"] = 0.0
                 try:
                     with req.post(url, headers=headers, json=payload, stream=True, timeout=120) as r:
                         r.raise_for_status()
@@ -250,8 +326,16 @@ def api_stream():
         # Auto-routing FreeLLM
         if provider == "freellm" and model == "auto":
             from copy import deepcopy
-            tier = _classify_query(messages)
-            model_list = FRELLM_TIERS[tier]
+            if _has_uploaded_content(messages):
+                model_list = FRELLM_VISION
+                tier = "vision"
+            elif thinking_mode:
+                model_list = FRELLM_REASONING
+                tier = "thinking"
+                payload["max_tokens"] = 8192
+            else:
+                tier = _classify_query(messages)
+                model_list = FRELLM_TIERS[tier]
             routing = sess.setdefault("freellm_routing", {})
             last_model = routing.get(f"{tier}_last")
             # Round-robin: start after the last used model
@@ -264,8 +348,9 @@ def api_stream():
             r = None
             for candidate in candidates:
                 try:
+                    api_msgs = _format_vision_messages(messages) if _needs_vision_format(messages) else messages
                     r = req.post(url, headers=headers,
-                        json={**deepcopy(payload), "model": candidate, "messages": messages},
+                        json={**deepcopy(payload), "model": candidate, "messages": api_msgs},
                         stream=True, timeout=(5, 15))
                     r.raise_for_status()
                     chosen = candidate
