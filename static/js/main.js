@@ -1,16 +1,16 @@
-
+/* ── CUSTOM SELECT ── */
 function buildCustomSelects() {
   document.querySelectorAll('.custom-select').forEach(wrap => {
     const sel = wrap.querySelector('select');
     if (!sel || wrap.querySelector('.cs-trigger')) return;
-
+    // trigger
     const trigger = document.createElement('div');
     trigger.className = 'cs-trigger';
     trigger.innerHTML = `<span>${sel.options[sel.selectedIndex]?.text || ''}</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
         <polyline points="6 9 12 15 18 9"/>
       </svg>`;
-
+    // dropdown
     const drop = document.createElement('div');
     drop.className = 'cs-dropdown';
     drop.style.display = 'none';
@@ -42,13 +42,13 @@ function buildCustomSelects() {
       document.querySelectorAll('.cs-trigger').forEach(t => t.classList.remove('open'));
       if (!isOpen) {
         buildOptions();
-
+        // Position fixed pour échapper à l'overflow de config-bar
         const rect = trigger.getBoundingClientRect();
         drop.style.position = 'fixed';
         drop.style.left = rect.left + 'px';
         drop.style.minWidth = rect.width + 'px';
         drop.style.zIndex = '9999';
-
+        // Ouvrir vers le haut si pas assez de place en bas
         const spaceBelow = window.innerHeight - rect.bottom;
         const dropH = Math.min(260, drop.scrollHeight || 200);
         if (spaceBelow < dropH + 10) {
@@ -63,7 +63,7 @@ function buildCustomSelects() {
       }
     });
     drop.addEventListener('pointerdown', e => e.stopPropagation());
-
+    // sync externe (ex: onProviderChange repeuple model-sel)
     const obs = new MutationObserver(() => {
       buildOptions();
       trigger.querySelector('span').textContent = sel.options[sel.selectedIndex]?.text || '';
@@ -79,7 +79,7 @@ function buildCustomSelects() {
 }
 document.addEventListener('DOMContentLoaded', () => {
   buildCustomSelects();
-
+  // re-sync après onProviderChange qui peuple model-sel
   const modelSel = document.getElementById('model-sel');
   if (modelSel) {
     const wrap = modelSel.closest('.custom-select');
@@ -93,6 +93,8 @@ let streaming     = false;
 let darkMode      = true;
 let msgCount      = 0;
 
+
+// ── MOBILE SIDEBAR ────────────────────────────────────────────
 function openSidebar() {
   document.getElementById("sidebar").classList.add("open");
   document.getElementById("sidebar-overlay").classList.add("open");
@@ -109,6 +111,9 @@ switchConv = function(id) {
   if (window.innerWidth <= 680) closeSidebar();
 };
 
+
+
+// ── SESSION CHECK AU CHARGEMENT ────────────────────────────────
 (async function checkSession() {
   try {
     const r = await fetch("/api/check_session");
@@ -126,7 +131,7 @@ switchConv = function(id) {
         return;
       }
     }
-
+    // Pas de session active → vérifier si compte existe
     const ac = await fetch("/api/auth/check");
     const ad = await ac.json();
     if (ad.has_account) {
@@ -138,6 +143,7 @@ switchConv = function(id) {
   document.getElementById("login-screen").classList.add("visible");
 })();
 
+// ── PWA Service Worker ──
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/static/sw.js')

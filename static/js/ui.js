@@ -1,4 +1,4 @@
-
+// ── RENDER CHAT ────────────────────────────────────────────────
 function renderChat() {
   const area = document.getElementById("chat-area");
   const conv = getConv();
@@ -97,6 +97,7 @@ function addCopyButtons(el) {
   });
 }
 
+// ── AUTO-RESIZE ────────────────────────────────────────────────
 function autoResize() {
   const ta = document.getElementById("user-input");
   ta.addEventListener("input", () => {
@@ -105,6 +106,7 @@ function autoResize() {
   });
 }
 
+// ── TOAST ──────────────────────────────────────────────────────
 function showToast(msg) {
   const t = document.createElement("div");
   t.className = "toast";

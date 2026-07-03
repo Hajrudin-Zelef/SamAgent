@@ -1,4 +1,4 @@
-
+// ── CONVERSATIONS ──────────────────────────────────────────────
 function newConv() {
   const id = "c" + Date.now();
   conversations[id] = {title:"Nouvelle conversation", messages:[], favorited:false};
@@ -37,7 +37,7 @@ function deleteConv(id, e) {
   renderConvList(); renderChat();
 }
 function toggleConvMenu(id, btn) {
-
+  // Close all other menus first
   document.querySelectorAll('.conv-menu-dropdown.open').forEach(d => {
     if (d.dataset.convId !== id) d.classList.remove('open');
   });
@@ -47,7 +47,7 @@ function toggleConvMenu(id, btn) {
   closeAllConvMenus();
   if (!isOpen) {
     drop.classList.add('open');
-
+    // Position the dropdown above or below
     const rect = btn.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom;
     drop.style.position = 'fixed';
@@ -143,6 +143,7 @@ function persistConvs() {
   saveServerConvs();
 }
 
+// ── SERVER SYNC ──────────────────────────────────────────────
 async function fetchServerConvs() {
   try {
     const resp = await fetch("/api/convs");
