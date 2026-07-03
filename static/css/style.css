@@ -1,5 +1,6 @@
+/* SamAgent — Marexsoft Corporation | Créé par Kouassi Marius */
 :root {
-  /* ── NVIDIA GAMER PALETTE ── */
+  
   --bg:        #000000;
   --bg2:       #080808;
   --bg3:       #0f0f0f;
@@ -75,7 +76,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ── SCROLLBAR ── */
+
 ::-webkit-scrollbar { width: 4px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }
@@ -402,7 +403,7 @@ input[type="password"]::-ms-clear { display: none; }
 }
 .conv-item:hover .conv-title { color: var(--text); }
 .conv-item.active .conv-title { color: var(--text); font-weight: 500; }
-/* ── 3-dot menu ── */
+
 .conv-menu-wrap {
   position: relative; flex-shrink: 0;
 }
@@ -495,7 +496,7 @@ input[type="password"]::-ms-clear { display: none; }
 ══════════════════════════════════════════════════════════ */
 #main { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
 
-/* ── CONFIG BAR ── */
+
 #config-bar {
   padding: 10px 20px;
   background: rgba(14,14,26,0.88);
@@ -561,7 +562,7 @@ input[type="password"]::-ms-clear { display: none; }
   transition: var(--trans);
 }
 .custom-select:hover::after { border-top-color: var(--accent2); }
-/* ── CUSTOM DROPDOWN ── */
+
 .custom-select select { display: none; }
 .cs-trigger {
   display: flex; align-items: center; justify-content: space-between;
@@ -641,7 +642,7 @@ input[type="password"]::-ms-clear { display: none; }
 .btn-detect:active { transform: translateY(0); }
 .btn-detect svg { width: 13px; height: 13px; }
 
-/* ── CONFIG DROPDOWN — menu clair type Claude ── */
+
 #config-dropdown {
   display: none;
   position: fixed; z-index: 9999;
@@ -745,7 +746,7 @@ input[type="password"]::-ms-clear { display: none; }
 .cd-sep { height: 1px; margin: 4px 8px; background: #e8e8ec; }
 .dark .cd-sep { background: rgba(255,255,255,0.06); }
 
-/* ── CONFIG BUTTON (the "+" btn in input bar) ── */
+
 #config-btn {
   width: 34px; height: 34px; border-radius: 50%;
   border: 1px solid var(--border2); background: var(--bg4);
@@ -783,7 +784,7 @@ input[type="password"]::-ms-clear { display: none; }
 #credit-badge:active { transform: translateY(0); }
 #credit-badge svg { width: 14px; height: 14px; }
 
-/* ── CHAT AREA ── */
+
 #chat-area {
   flex: 1; overflow-y: auto;
   padding: 32px 0 16px;
@@ -802,7 +803,7 @@ input[type="password"]::-ms-clear { display: none; }
   padding-right: 24px;
 }
 
-/* ── WELCOME ── */
+
 .welcome {
   align-self: center; display: flex; flex-direction: column; align-items: center;
   justify-content: center; text-align: center;
@@ -839,7 +840,7 @@ input[type="password"]::-ms-clear { display: none; }
 }
 .welcome-pill:hover { border-color: var(--accent); color: var(--accent); background: rgba(118,185,0,0.06); }
 
-/* ── MESSAGES ── */
+
 .msg-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 20px; width: 100%; max-width: min(960px, 100%); margin-left: auto; margin-right: auto; }
 .msg {
   display: flex; gap: 10px;
@@ -962,7 +963,7 @@ input[type="password"]::-ms-clear { display: none; }
   box-shadow: 0 2px 8px rgba(118,185,0,0.2);
 }
 
-/* ── NV SPINNER ── */
+
 .nv-spinner {
   position: relative;
   width: 48px; height: 48px;
@@ -1021,7 +1022,7 @@ input[type="password"]::-ms-clear { display: none; }
   30%          { transform: scale(1.3); opacity: 1; box-shadow: 0 0 10px rgba(118,185,0,0.7); }
 }
 
-/* ── INPUT BAR ── */
+
 #input-bar {
   padding: 14px 20px 16px;
   background: rgba(10,10,18,0.92);
@@ -1101,7 +1102,7 @@ input[type="password"]::-ms-clear { display: none; }
   margin-top: 8px; letter-spacing: 0.01em;
 }
 
-/* ── MODAL CREDITS ── */
+
 .modal-overlay {
   display: none; position: fixed; inset: 0;
   background: rgba(0,0,0,0.88);
@@ -1167,7 +1168,7 @@ input[type="password"]::-ms-clear { display: none; }
   box-shadow: 0 4px 16px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.07);
 }
 
-/* ── SETTINGS MODAL ── */
+
 .modal-settings {
   width: min(700px, calc(100vw - 32px));
   max-height: min(520px, calc(100vh - 60px));
@@ -1270,7 +1271,7 @@ input[type="password"]::-ms-clear { display: none; }
 #s-providers-list .s-provider-item input[type=checkbox] { accent-color: var(--accent); }
 #s-providers-list .s-provider-item label { font-size: .82rem; cursor: pointer; }
 
-/* ── TOAST ── */
+
 .toast {
   position: fixed; bottom: 24px; right: 24px; z-index: 200;
   background: rgba(14,14,26,0.9);
@@ -1288,7 +1289,7 @@ input[type="password"]::-ms-clear { display: none; }
   to   { opacity:1; transform: none; filter: blur(0); }
 }
 
-/* ── TOKEN COUNTER ── */
+
 .token-bar {
   display: flex; align-items: center; gap: 8px;
   padding: 0 20px 10px; font-size: .7rem; color: var(--text3);
@@ -1299,7 +1300,7 @@ input[type="password"]::-ms-clear { display: none; }
 }
 .token-pill svg { width: 11px; height: 11px; }
 
-/* ── MSG ACTION BAR ── */
+
 .msg-actions {
   display: flex; gap: 2px; align-items: center;
   margin-top: 4px; padding-left: 2px;
@@ -1318,7 +1319,7 @@ input[type="password"]::-ms-clear { display: none; }
 .msg-action-btn.active { color: var(--accent2); }
 .msg-bubble-wrap { display: flex; flex-direction: column; max-width: calc(100% - 44px); }
 
-/* ── MODEL ATTRIBUTION ── */
+
 .model-attribution {
   font-size: .65rem; color: var(--text3); opacity: .55;
   padding: 4px 2px 0; margin-top: 0;
@@ -1326,14 +1327,14 @@ input[type="password"]::-ms-clear { display: none; }
   font-family: var(--mono);
 }
 
-/* ── HLJS OVERRIDE ── */
+
 .hljs { background: transparent !important; }
 
 /* ══════════════════════════════════════════════════════════
    RESPONSIVE MOBILE
 ══════════════════════════════════════════════════════════ */
 
-/* ── Tablet (≤900px) ── */
+
 @media (max-width: 900px) {
   #sidebar { width: 240px; min-width: 240px; }
   .custom-select select { min-width: 120px; }
@@ -1341,7 +1342,6 @@ input[type="password"]::-ms-clear { display: none; }
 }
 
 
-/* ── Mobile (≤680px) ── */
 @media (max-width: 680px) {
   /* Layout & overflow protection */
   html, body { overflow-x: hidden; width: 100%; max-width: 100%; }
@@ -1441,7 +1441,7 @@ input[type="password"]::-ms-clear { display: none; }
   .split-form-wrap { padding: 0 20px; }
 }
 
-/* ── Très petit mobile (≤380px) ── */
+
 @media (max-width: 380px) {
   .custom-select select { min-width: 95px; font-size: .75rem; }
   #config-bar { gap: 6px; }
@@ -1469,12 +1469,12 @@ input[type="password"]::-ms-clear { display: none; }
   .sf-eye { right: 4px; }
 }
 
-/* ── Mobile theme palette ── */
+
 @media (max-width: 680px) {
   #theme-palette { right: 0; min-width: 180px; }
 }
 
-/* ── THEME PICKER ── */
+
 #theme-picker-wrap {
   position: relative;
 }
@@ -1547,7 +1547,7 @@ input[type="password"]::-ms-clear { display: none; }
 }
 .palette-item.active .palette-swatch::after { border-color: var(--accent); }
 
-/* ── Touch : zones de tap plus grandes ── */
+
 @media (hover: none) and (pointer: coarse) {
   .btn-icon, .btn-new, .conv-item, .welcome-pill,
   .cd-item, .cs-option, .s-nav-item, .s-mode-btn,
@@ -1655,7 +1655,7 @@ input[type="password"]::-ms-clear { display: none; }
   to   { width: 48px; opacity: 1; }
 }
 
-/* ── Form ── */
+
 .split-form-wrap {
   width: 100%; max-width: 360px; padding: 0 32px;
   animation: formIn 0.8s cubic-bezier(0.16,1,0.3,1) both;
@@ -1790,7 +1790,7 @@ input[type="password"]::-ms-clear { display: none; }
   .split-form-wrap { padding: 0 24px; }
 }
 
-/* ── Verify Screen ───────────────────────────────────────────────────────── */
+
 .verify-envelope-wrap {
   position: relative;
   width: 110px;
@@ -1929,7 +1929,7 @@ input[type="password"]::-ms-clear { display: none; }
   text-align: center;
 }
 
-/* ── Auth 2026 — Float labels, eye, strength ─────────────────────────────── */
+
 .sf-field-float { position: relative; }
 
 .sf-float-label {
@@ -1985,7 +1985,6 @@ input[type="password"]::-ms-clear { display: none; }
 pre code { word-break: normal; white-space: pre; }
 
 
-/* ── SETTINGS — v2 ─────────────────────────────────────── */
 .s-card {
   background: var(--bg3); border: 1px solid var(--border); border-radius: 12px;
   padding: 14px 16px; margin-bottom: 10px;
@@ -2185,7 +2184,7 @@ body.density-compact .bubble { padding: 9px 14px; }
 #scroll-bottom-btn.show { display: flex; }
 #scroll-bottom-btn:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-2px); }
 
-/* ── CODE TOOLBAR (label + actions) ──────────────────────── */
+
 .bubble pre { padding-top: 40px; }
 .code-toolbar {
   position: absolute; top: 0; left: 0; right: 0; height: 34px;
@@ -2204,7 +2203,7 @@ body.density-compact .bubble { padding: 9px 14px; }
 }
 .code-actions .copy-btn svg { width: 13px; height: 13px; }
 
-/* ── CALLOUTS PREMIUM SVG ────────────────────────────── */
+
 .bubble blockquote.callout {
   border-left-width: 3px; border-radius: 0 12px 12px 0;
   padding: 12px 16px 12px 14px; font-style: normal;
@@ -2245,7 +2244,7 @@ body.density-compact .bubble { padding: 9px 14px; }
 }
 .bubble blockquote.callout-info .callout-icon { color: #3b82f6; }
 
-/* ── CHECKBOXES MARKDOWN ──────────────────────────────────── */
+
 .bubble li.md-task-item { list-style: none; margin-left: -1.4em; display: flex; align-items: flex-start; gap: 8px; }
 .md-checkbox {
   width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0;

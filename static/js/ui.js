@@ -1,3 +1,6 @@
+// SamAgent — Marexsoft Corporation
+// Créé par Kouassi Marius
+
 // ── RENDER CHAT ────────────────────────────────────────────────
 function renderChat() {
   const area = document.getElementById("chat-area");

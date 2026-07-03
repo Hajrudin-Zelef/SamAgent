@@ -1,3 +1,6 @@
+// SamAgent — Marexsoft Corporation
+// Créé par Kouassi Marius
+
 // ── THEME ──────────────────────────────────────────────────────
 function toggleTheme() {
   darkMode = !darkMode;

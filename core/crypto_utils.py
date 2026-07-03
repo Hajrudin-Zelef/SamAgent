@@ -1,3 +1,6 @@
+# SamAgent — Marexsoft Corporation
+# Créé par Kouassi Marius
+
 #!/usr/bin/env python3
 """Chiffrement coffre — AES-256-GCM + PBKDF2-SHA256 (cryptography lib)."""
 import os, sys, json, subprocess

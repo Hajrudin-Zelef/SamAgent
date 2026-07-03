@@ -1,3 +1,6 @@
+# SamAgent — Marexsoft Corporation
+# Créé par Kouassi Marius
+
 import os, json, uuid, re, socket, ipaddress, urllib.parse
 from datetime import datetime
 import requests as req

@@ -1,3 +1,6 @@
+# SamAgent — Marexsoft Corporation
+# Créé par Kouassi Marius
+
 #!/usr/bin/env python3
 """Configuration : providers, modèles, prompts système, sessions."""
 import os, json, threading, hashlib
