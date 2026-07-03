@@ -41,6 +41,7 @@ PROVIDERS = {
         "url":  "https://api.groq.com/openai/v1/chat/completions",
         "local": False,
         "models": {
+            "auto":                                          "Auto — routage automatique",
             "llama-3.1-8b-instant":                    "Llama 3.1 8B Instant — GRATUIT, ultra rapide (LPU)",
             "llama-3.3-70b-versatile":                 "Llama 3.3 70B — GRATUIT, meilleur Q/P",
             "llama-3.1-70b-versatile":                 "Llama 3.1 70B — GRATUIT, polyvalent",
@@ -56,6 +57,7 @@ PROVIDERS = {
         "url":  "https://openrouter.ai/api/v1/chat/completions",
         "local": False,
         "models": {
+            "auto":                                          "Auto — routage automatique",
             "qwen/qwen3-235b-a22b":               "Qwen3 235B — $0.13/$0.60",
             "qwen/qwq-32b":                       "QwQ 32B — $0.15/$0.60 raisonnement",
             "google/gemini-flash-2.5":            "Gemini 2.5 Flash — $0.15/$0.60",
@@ -73,6 +75,7 @@ PROVIDERS = {
         "url":  "https://api.deepseek.com/v1/chat/completions",
         "local": False,
         "models": {
+            "auto":                                          "Auto — routage automatique",
             "deepseek-chat":     "DeepSeek V3 — $0.27/$1.10",
             "deepseek-reasoner": "DeepSeek R1 — raisonnement",
             "deepseek-v4-flash": "DeepSeek V4 Flash — $0.20/$0.88",
