@@ -11,7 +11,7 @@ const STATIC = [
   '/static/js/vendor/marked.min.js',
   '/static/js/vendor/highlight.min.js',
   '/static/img/logo.svg',
-  '/static/img/back.png',
+  '/static/img/back.jpg',
   '/static/manifest.json'
 ];
 
