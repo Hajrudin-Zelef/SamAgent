@@ -686,36 +686,58 @@ function clearAllHistory() {
   showToast("Historique effacé");
 }
 
-// ── Mémoire ────────────────────────────────────────────────
-function loadMemoryState() {
-  let enabled = false, mem = "";
+// ── Mémoire persistante (serveur) ─────────────────────
+let _memoryEnabled = false;
+let _memoryContent = "";
+
+async function loadMemoryState() {
   try {
-    enabled = localStorage.getItem("sam_memory_enabled") === "true";
-    mem = localStorage.getItem("sam_memory") || "";
+    const r = await fetch("/api/sam/memory/status");
+    const d = await r.json();
+    if (d.ok) {
+      _memoryEnabled = d.enabled;
+      _memoryContent = d.memory || "";
+      document.getElementById("memory-toggle").checked = d.enabled;
+      document.getElementById("s-memory-preview").textContent = d.memory
+        ? d.memory
+        : "Aucune mémoire générée pour l'instant.";
+    }
+  } catch(e) {
+    // Fallback silencieux
+  }
+}
+
+async function toggleMemoryEnabled(checked) {
+  _memoryEnabled = checked;
+  try {
+    await fetch("/api/sam/memory/toggle", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({enabled: checked})
+    });
   } catch(e) {}
-  document.getElementById("memory-toggle").checked = enabled;
-  document.getElementById("s-memory-preview").textContent = mem
-    ? mem
-    : "Aucune mémoire générée pour l'instant.";
 }
-function toggleMemoryEnabled(checked) {
-  try { localStorage.setItem("sam_memory_enabled", checked ? "true" : "false"); } catch(e) {}
-}
-function generateMemory() {
+
+async function generateMemory() {
   showToast("Génération de la mémoire…");
-  const titles = Object.values(conversations || {}).filter(c => c.messages && c.messages.length).map(c => c.title);
-  const summary = titles.length
-    ? `Basé sur ${titles.length} conversation(s) : ${titles.slice(0,8).join(", ")}${titles.length>8 ? "…" : ""}`
-    : "Aucune conversation disponible pour générer une mémoire.";
   try {
-    localStorage.setItem("sam_memory", summary);
-    localStorage.setItem("sam_memory_enabled", "true");
-    document.getElementById("memory-toggle").checked = true;
-  } catch(e) {}
-  setTimeout(() => {
-    document.getElementById("s-memory-preview").textContent = summary;
-    showToast("Mémoire générée");
-  }, 400);
+    const r = await fetch("/api/sam/memory/generate", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"}
+    });
+    const d = await r.json();
+    if (d.ok) {
+      _memoryContent = d.memory;
+      _memoryEnabled = true;
+      document.getElementById("memory-toggle").checked = true;
+      document.getElementById("s-memory-preview").textContent = d.memory;
+      showToast(`Mémoire générée — ${d.convs} conversations, ${d.msgs} messages`);
+    } else {
+      showToast("Erreur : " + (d.error || "Génération impossible"));
+    }
+  } catch(e) {
+    showToast("Erreur réseau : " + e.message);
+  }
 }
 
 // ── Préférences ───────────────────────────────────────────

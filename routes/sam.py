@@ -1,7 +1,7 @@
-import os, threading
+import os, json, threading
 from flask import Blueprint, request, jsonify, session
 
-from core.config import SAM_DIR, get_sess, sam_cache_get, sam_cache_set
+from core.config import SAM_DIR, CONVS_DIR, get_sess, set_sess, sam_cache_get, sam_cache_set, email_to_conv_path
 
 sam_bp = Blueprint("sam", __name__)
 
@@ -76,8 +76,8 @@ def sam_load():
     data  = request.json
     type_ = data.get("type", "").strip()
     nom   = data.get("nom", "").strip()
-    if type_ not in ("config", "projets", "docs"):
-        return jsonify({"ok": False, "error": "Type invalide. Valeurs: config, projets, docs"})
+    if type_ not in ("config", "projets", "docs", "memory"):
+        return jsonify({"ok": False, "error": "Type invalide. Valeurs: config, projets, docs, memory"})
     fpath = os.path.realpath(os.path.join(SAM_DIR, type_, nom))
     allowed = os.path.realpath(os.path.join(SAM_DIR, type_))
     if not fpath.startswith(allowed + os.sep) and fpath != allowed:
@@ -108,7 +108,7 @@ def sam_save():
     type_        = data.get("type", "").strip()
     nom          = data.get("nom", "").strip()
     content_save = data.get("content", "").strip()
-    if type_ not in ("config", "projets", "docs", "skills"):
+    if type_ not in ("config", "projets", "docs", "skills", "memory"):
         return jsonify({"ok": False, "error": "Type invalide."})
     if not nom or not content_save:
         return jsonify({"ok": False, "error": "nom et content requis."})
@@ -135,3 +135,107 @@ def sam_ctx():
         "skill":    {"nom": skill["nom"]} if skill else None,
         "contexts": [{"type": c["type"], "nom": c["nom"], "consumed": c["consumed"]} for c in contexts]
     })
+
+
+# ── Mémoire persistante ─────────────────────────────────
+
+@sam_bp.route("/api/sam/memory/status")
+def sam_memory_status():
+    sid, err = _sam_auth()
+    if err: return err
+    sess = get_sess(sid)
+    enabled = sess.get("memory_enabled", False)
+
+    mem_path = os.path.join(SAM_DIR, "memory", "profile.txt")
+    content = ""
+    if os.path.exists(mem_path):
+        with open(mem_path, "r", encoding="utf-8") as f:
+            content = f.read().strip()
+
+    return jsonify({
+        "ok": True,
+        "enabled": enabled,
+        "memory": content,
+        "size": len(content),
+    })
+
+
+@sam_bp.route("/api/sam/memory/toggle", methods=["POST"])
+def sam_memory_toggle():
+    sid, err = _sam_auth()
+    if err: return err
+    sess = get_sess(sid)
+    enabled = request.json.get("enabled", False)
+    sess["memory_enabled"] = enabled
+    set_sess(sid, sess)
+    return jsonify({"ok": True, "enabled": enabled})
+
+
+@sam_bp.route("/api/sam/memory/generate", methods=["POST"])
+def sam_memory_generate():
+    sid, err = _sam_auth()
+    if err: return err
+    sess = get_sess(sid)
+
+    # Lire les conversations synchronisées
+    email = sess.get("user_email", "")
+    convs_data = {}
+    if email:
+        convs_path = email_to_conv_path(email)
+        if os.path.exists(convs_path):
+            try:
+                with open(convs_path, "r", encoding="utf-8") as f:
+                    convs_data = json.load(f)
+            except (json.JSONDecodeError, IOError):
+                convs_data = {}
+
+    # Analyser les conversations
+    titles = []
+    topics = []
+    n_msgs = 0
+    for cid, conv in convs_data.items():
+        msgs = conv.get("messages", [])
+        if msgs:
+            n_msgs += len(msgs)
+            titles.append(conv.get("title", "Sans titre"))
+            # Dernier message assistant donne le sujet
+            for m in reversed(msgs):
+                if m.get("role") == "assistant":
+                    first = m.get("content", "").split("\n")[0].strip()[:100]
+                    if first:
+                        topics.append(first)
+                    break
+
+    # Construire une mémoire concise
+    parts = []
+    if titles:
+        unique_titles = list(dict.fromkeys(titles))  # déduplique sans perdre l'ordre
+        parts.append(f"Conversations ({len(unique_titles)} actives) : {', '.join(unique_titles[-8:])}")
+    if topics:
+        # Garder les sujets les plus récents et pertinents
+        recent_topics = topics[-15:]
+        seen = set()
+        unique_topics = []
+        for t in recent_topics:
+            if t not in seen:
+                seen.add(t)
+                unique_topics.append(t)
+        parts.append(f"Sujets abordés : {' | '.join(unique_topics[:8])}")
+    if n_msgs:
+        parts.append(f"Total messages échangés : {n_msgs}")
+
+    summary = "\n".join(parts) if parts else "Nouvel utilisateur — aucune conversation récente."
+
+    # Sauvegarder
+    mem_dir = os.path.join(SAM_DIR, "memory")
+    os.makedirs(mem_dir, exist_ok=True)
+    mem_path = os.path.join(mem_dir, "profile.txt")
+    with open(mem_path, "w", encoding="utf-8") as f:
+        f.write(summary)
+    sam_cache_set("memory/profile.txt", summary)
+
+    # Activer automatiquement
+    sess["memory_enabled"] = True
+    set_sess(sid, sess)
+
+    return jsonify({"ok": True, "memory": summary, "size": len(summary), "convs": len(titles), "msgs": n_msgs})

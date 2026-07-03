@@ -279,6 +279,21 @@ def api_stream():
             else:
                 messages.insert(0, {"role": "system", "content": skill_prompt})
 
+        # 1.5 Mémoire persistante → injectée dans system prompt si activée
+        memory_enabled = sess.get("memory_enabled", False) if sess else False
+        if memory_enabled and messages:
+            mem_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".sam", "memory", "profile.txt")
+            if os.path.exists(mem_path):
+                with open(mem_path, "r", encoding="utf-8") as _mem_f:
+                    memory_content = _mem_f.read().strip()
+                if memory_content:
+                    sys_idx = next((i for i, m in enumerate(messages) if m.get("role") == "system"), None)
+                    mem_block = f"\n\n[Mémoire de l'utilisateur]\n{memory_content}"
+                    if sys_idx is not None:
+                        messages[sys_idx]["content"] += mem_block
+                    elif messages:
+                        messages[0]["content"] += mem_block
+
         # 2. Contexte one-shot → préfixé au dernier message user
         sam_contexts = sess.get("sam_contexts", []) if sess else []
         pending = [c for c in sam_contexts if not c["consumed"]]
