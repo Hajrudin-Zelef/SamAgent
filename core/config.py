@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Configuration : providers, modèles, prompts système, sessions."""
 import os, json, threading, hashlib
+import redis as _redis
 
 BASE_DIR     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECRETS_FILE = os.path.join(BASE_DIR, ".vault", ".enc")
@@ -162,36 +163,22 @@ def sam_cache_set(rel_path, content):
     with SAM_CACHE_LOCK:
         SAM_CACHE[rel_path] = content
 
-# ── SESSIONS persistantes (fichier) ──────────────────────────
-SESSION_FILE = os.path.join(SAM_DIR, "sessions.json")
-SESSIONS_LOCK = threading.Lock()
-_sessions_cache = {}
-
-def _sessions_save(data):
-    with open(SESSION_FILE, "w") as f:
-        json.dump(data, f)
-
-def _sessions_load():
-    try:
-        with open(SESSION_FILE, "r") as f:
-            return json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {}
+# ── Sessions Redis (partagées entre workers) ────────────────
+_SESS_REDIS = _redis.Redis(host="127.0.0.1", port=6379, db=1, decode_responses=True)
+_SESS_PREFIX = "samagent_sess:"
+_SESS_TTL = 86400 * 30  # 30 jours
 
 def get_sess(sid):
-    with SESSIONS_LOCK:
-        if sid in _sessions_cache:
-            return _sessions_cache.get(sid)
-        data = _sessions_load()
-        _sessions_cache.update(data)
-        return data.get(sid)
+    raw = _SESS_REDIS.get(_SESS_PREFIX + sid)
+    if raw is None:
+        return None
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return None
 
 def set_sess(sid, sess_data):
-    with SESSIONS_LOCK:
-        _sessions_cache[sid] = sess_data
-        _sessions_save(_sessions_cache)
+    _SESS_REDIS.setex(_SESS_PREFIX + sid, _SESS_TTL, json.dumps(sess_data))
 
 def del_sess(sid):
-    with SESSIONS_LOCK:
-        _sessions_cache.pop(sid, None)
-        _sessions_save(_sessions_cache)
+    _SESS_REDIS.delete(_SESS_PREFIX + sid)
