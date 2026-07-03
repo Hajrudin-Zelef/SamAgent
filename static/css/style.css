@@ -768,7 +768,7 @@ input[type="password"]::-ms-clear { display: none; }
   position: relative;
   background:
     linear-gradient(180deg, rgba(0,0,0,0.60) 0%, rgba(0,0,0,0.72) 100%),
-    url('/static/img/back.png') center/cover no-repeat;
+    url('/static/img/back.jpg') center/cover no-repeat;
 }
 #chat-area > * {
   width: 100%;
