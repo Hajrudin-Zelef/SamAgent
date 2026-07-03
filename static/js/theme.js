@@ -1,4 +1,4 @@
-
+// ── THEME ──────────────────────────────────────────────────────
 function toggleTheme() {
   darkMode = !darkMode;
   document.body.classList.toggle("light", !darkMode);
@@ -6,11 +6,12 @@ function toggleTheme() {
   if (cd) cd.classList.toggle("dark", darkMode);
   const hl = document.getElementById("hljs-theme");
   hl.href = darkMode
-    ? "https:
-    : "https:
+    ? "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css"
+    : "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css";
   applyTheme(activeTheme);
 }
 
+// ── THEME PICKER ───────────────────────────────────────────────
 const THEMES = [
   { id:"violet", name:"Violet",   accent:"#7c6af7", accent2:"#a78bfa", accent3:"#c4b5fd", teal:"#2dd4bf", teal2:"#5eead4", swatch:"#7c6af7" },
   { id:"rouge",  name:"Rouge",    accent:"#f43f5e", accent2:"#fb7185", accent3:"#fda4af", teal:"#f43f5e", teal2:"#fb7185", swatch:"#f43f5e" },
@@ -56,6 +57,7 @@ function applyTheme(t) {
   r.style.setProperty("--accent-rgb", `${ar},${ag},${ab}`);
   r.style.setProperty("--teal-rgb",   `${tr},${tg},${tb}`);
 
+  // Borders adapt per mode — dark = accent-tinted, light = neutral
   if (isLight) {
     r.style.setProperty("--border",  "rgba(0,0,0,0.07)");
     r.style.setProperty("--border2", "rgba(0,0,0,0.12)");
@@ -77,7 +79,7 @@ function applyTheme(t) {
   document.querySelectorAll(".palette-item").forEach(el => {
     el.classList.toggle("active", el.dataset.id === t.id);
   });
-
+  // Sync PWA theme-color meta tag
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = t.accent;
   try { localStorage.setItem("mt_theme", t.id); } catch(e){}
