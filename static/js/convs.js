@@ -1,8 +1,18 @@
 // ── CONVERSATIONS ──────────────────────────────────────────────
 function newConv() {
+  purgeEmptyConvs();
   const id = "c" + Date.now();
   conversations[id] = {title:"Nouvelle conversation", messages:[], favorited:false};
   activeConvId = id; renderConvList(); renderChat();
+}
+function purgeEmptyConvs() {
+  Object.keys(conversations).forEach(id => {
+    const c = conversations[id];
+    if (c && (!c.messages || c.messages.length === 0) && !c.favorited && id !== activeConvId) {
+      delete conversations[id];
+    }
+  });
+  persistConvs();
 }
 function switchConv(id) {
   if (id === activeConvId) return;
