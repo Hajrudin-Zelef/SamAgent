@@ -295,14 +295,27 @@ function retryLast() {
 
 function scrollChatToBottom() {
   const area = document.getElementById("chat-area");
-  area.scrollTo({top: area.scrollHeight, behavior: "smooth"});
+  if (area) area.scrollTo({top: area.scrollHeight, behavior: "smooth"});
 }
-document.addEventListener("DOMContentLoaded", () => {
+// Scroll-to-bottom button visibility
+function _initScrollBtn() {
   const area = document.getElementById("chat-area");
   const btn = document.getElementById("scroll-bottom-btn");
   if (!area || !btn) return;
-  area.addEventListener("scroll", () => {
+  const check = () => {
     const nearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 80;
     btn.classList.toggle("show", !nearBottom);
-  });
-});
+  };
+  area.addEventListener("scroll", check, {passive: true});
+  // Also check after mutations (new messages), resize, and immediately
+  if (window.MutationObserver) {
+    new MutationObserver(check).observe(area, {childList: true, subtree: true});
+  }
+  window.addEventListener("resize", check);
+  setTimeout(check, 100);
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", _initScrollBtn);
+} else {
+  _initScrollBtn();
+}

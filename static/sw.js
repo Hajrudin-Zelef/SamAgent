@@ -1,4 +1,4 @@
-const CACHE = 'samagent-v11';
+const CACHE = 'samagent-v12';
 const STATIC = [
   '/static/css/style.css',
   '/static/js/ui.js',
@@ -11,7 +11,6 @@ const STATIC = [
   '/static/js/vendor/marked.min.js',
   '/static/js/vendor/highlight.min.js',
   '/static/img/logo.svg',
-  '/static/img/back.jpg',
   '/static/manifest.json'
 ];
 
