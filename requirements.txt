@@ -3,6 +3,9 @@
 # Web framework
 flask>=3.0.0
 
+# SSH client (terminal DevSpace)
+paramiko>=3.0.0
+
 # Sessions côté serveur (Redis)
 Flask-Session>=0.8.0
 
@@ -32,3 +35,4 @@ PyPDF2>=3.0.0
 
 # Recherche web (agent IA)
 duckduckgo_search>=8.0.0
+paramiko>=3.0.0
