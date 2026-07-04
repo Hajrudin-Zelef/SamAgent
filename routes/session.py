@@ -233,6 +233,7 @@ def api_login():
         return jsonify({"ok": False, "error": "Mot de passe incorrect."})
     sid = str(uuid.uuid4())
     session["sid"] = sid
+    session["user_authenticated"] = True
     set_sess(sid, {"password": pwd, "secrets": secrets})
     return jsonify({"ok": True})
 
