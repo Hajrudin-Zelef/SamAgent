@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<title>DevSpace — SamAgent</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/vendor/xterm.min.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<style>
+/* DevSpace overrides */
+body{background:#0f1114;color:#e6edf3;font-family:'Inter',system-ui,sans-serif;overflow:hidden;height:100dvh;display:flex;flex-direction:column}
+#topbar{display:flex;align-items:center;gap:10px;padding:6px 14px;background:#1c1f24;border-bottom:1px solid #2a2d33;flex-shrink:0;height:42px}
+#topbar .title{font-weight:600;font-size:14px;color:#fff}
+#topbar .sub{font-size:11px;color:#6b7280}
+.tab-btn{padding:4px 12px;border-radius:6px;font-size:12px;cursor:pointer;border:none;background:transparent;color:#8b9099;transition:.15s}
+.tab-btn.active{background:var(--accent,#76b900);color:#000;font-weight:600}
+.tab-btn:not(.active):hover{background:#2a2d33;color:#e6edf3}
+#main-layout{display:flex;flex:1;overflow:hidden;min-height:0}
+#editor-panel{display:flex;flex-direction:column;flex:1;min-width:0}
+#editor-toolbar{display:flex;align-items:center;gap:8px;padding:6px 14px;background:#1c1f24;border-bottom:1px solid #2a2d33;flex-shrink:0}
+#editor-toolbar input{border:1px solid #353940;background:#0f1114;color:#e6edf3;border-radius:6px;padding:4px 10px;font-size:12px;font-family:'JetBrains Mono',monospace;outline:none}
+#editor-toolbar select{background:#0f1114;color:#9ca3af;border:1px solid #353940;border-radius:6px;padding:4px 8px;font-size:11px;outline:none}
+#editor-toolbar button{cursor:pointer;border:none;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:600}
+#monaco-container{flex:1;min-height:0}
+.panel{display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.panel.active{display:flex}
+#terminal-out{font-family:'JetBrains Mono',monospace;font-size:13px;color:#22c55e;background:#0a0b0d;padding:10px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;flex:1;min-height:0}
+#terminal-input-row{display:flex;border-top:1px solid #2a2d33;flex-shrink:0}
+#terminal-input-row span{background:#0f1114;color:#22c55e;padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:13px}
+#terminal-input-row input{flex:1;border:none;background:#0f1114;color:#e6edf3;padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:13px;outline:none}
+#terminal-input-row button{background:#1c1f24;color:#8b9099;border:none;padding:8px 14px;cursor:pointer;font-size:12px}
+.file-item{display:flex;align-items:center;justify-content:space-between;padding:7px 12px;border-radius:6px;cursor:pointer;transition:.12s;font-size:13px}
+.file-item:hover{background:#1c1f24}
+.file-item .name{color:#d1d5db}
+.file-item .meta{color:#6b7280;font-size:11px;font-family:'JetBrains Mono',monospace}
+#quota-bar{display:flex;align-items:center;gap:8px;margin-right:12px}
+#quota-bar .bar{width:80px;height:4px;background:#2a2d33;border-radius:4px;overflow:hidden}
+#quota-bar .fill{height:100%;background:var(--accent,#76b900);border-radius:4px;transition:width .4s}
+#quota-bar .label{font-size:10px;color:#6b7280}
+.files-toolbar{padding:8px 14px;background:#1c1f24;border-bottom:1px solid #2a2d33;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.files-toolbar select{background:#0f1114;color:#9ca3af;border:1px solid #353940;border-radius:6px;padding:4px 8px;font-size:11px;outline:none}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:8px 20px;border-radius:10px;font-size:13px;z-index:100;background:#1c1f24;border:1px solid #2a2d33;color:#fff;box-shadow:0 4px 20px rgba(0,0,0,.4)}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#353940;border-radius:4px}
+#right-panel{width:440px;min-width:320px;border-left:1px solid #2a2d33;display:flex;flex-direction:column;background:#0f1114}
+#ai-messages{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+#ai-input-row{border-top:1px solid #2a2d33;padding:8px;display:flex;gap:6px;flex-shrink:0}
+#ai-input-row textarea{flex:1;background:#1c1f24;border:1px solid #353940;border-radius:8px;color:#e6edf3;padding:8px;font-size:12px;resize:none;outline:none;font-family:'JetBrains Mono',monospace;min-height:36px;max-height:100px}
+#ai-input-row button{background:var(--accent,#76b900);color:#000;border:none;border-radius:8px;padding:8px 16px;font-size:12px;font-weight:600;cursor:pointer}
+.ai-msg-user{color:#9ca3af;font-size:12px;padding:2px 6px}
+.ai-msg-bot{background:#1c1f24;border:1px solid #2a2d33;border-radius:8px;padding:8px 12px;font-size:12px;color:#d1d5db;line-height:1.5}
+.ai-msg-bot code{background:rgba(118,185,0,.15);color:#8fd400;padding:1px 5px;border-radius:4px;font-size:11px}
+.ai-msg-bot pre{background:#0a0b0d;border-radius:6px;padding:8px;margin:4px 0;overflow-x:auto}
+.ai-msg-bot pre code{background:transparent;padding:0;color:#e6edf3}
+</style>
+<script>var require={paths:{vs:'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs'}};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+</head>
+<body>
+
+<div id="topbar">
+  <span class="title">DevSpace</span>
+  <span class="sub">by Marexsoft Corporation</span>
+  <div style="flex:1"></div>
+  <div id="quota-bar">
+    <div class="bar"><div class="fill" id="quota-fill" style="width:0%"></div></div>
+    <span class="label" id="quota-label">—</span>
+  </div>
+  <button class="tab-btn active" onclick="setView('editor')">&#9997; Editeur</button>
+  <button class="tab-btn" onclick="setView('terminal')">&#9003; Terminal</button>
+  <button class="tab-btn" onclick="setView('files')">&#128193; Fichiers</button>
+  <a href="/" style="color:#6b7280;font-size:18px;text-decoration:none;margin-left:6px">&times;</a>
+</div>
+
+<div id="main-layout">
+
+  <!-- Editor -->
+  <div id="panel-editor" class="panel active">
+    <div id="editor-toolbar">
+      <input id="file-name" value="script.sh" style="width:140px" oninput="updateLang(this.value)">
+      <select id="file-type">
+        <option value="scripts">Script</option>
+        <option value="notes">Note .md</option>
+      </select>
+      <select onchange="setEditorLang(this.value)">
+        <option value="sh">Shell</option><option value="py">Python</option><option value="js">JS</option>
+        <option value="ts">TS</option><option value="html">HTML</option><option value="css">CSS</option>
+        <option value="json">JSON</option><option value="yaml">YAML</option><option value="md">MD</option>
+        <option value="sql">SQL</option>
+      </select>
+      <div style="flex:1"></div>
+      <button onclick="saveFile()" style="background:var(--accent,#76b900);color:#000">Sauvegarder</button>
+    </div>
+    <div id="monaco-container"></div>
+  </div>
+
+  <!-- Terminal -->
+  <div id="panel-terminal" class="panel">
+    <div id="terminal-out">$ </div>
+    <div id="terminal-input-row">
+      <span>$</span>
+      <input id="term-input" placeholder="commande…" onkeydown="if(event.key==='Enter')termSend()" autofocus>
+      <button onclick="termSend()">Envoyer</button>
+    </div>
+  </div>
+
+  <!-- Files -->
+  <div id="panel-files" class="panel">
+    <div class="files-toolbar">
+      <span style="font-weight:600;font-size:13px">Fichiers</span>
+      <div style="flex:1"></div>
+      <select id="files-filter" onchange="loadFiles()">
+        <option value="notes">Notes</option>
+        <option value="scripts">Scripts</option>
+      </select>
+      <button onclick="loadFiles()" style="background:transparent;border:none;color:#8b9099;cursor:pointer;font-size:16px">&orarr;</button>
+    </div>
+    <div id="files-list" style="flex:1;overflow-y:auto;padding:10px"></div>
+  </div>
+
+  <!-- Right panel: AI -->
+  <div id="right-panel">
+    <div style="padding:8px 12px;font-size:12px;font-weight:600;color:#9ca3af;border-bottom:1px solid #2a2d33;flex-shrink:0">Assistant IA</div>
+    <div id="ai-messages"></div>
+    <div id="ai-input-row">
+      <textarea id="ai-input" rows="1" placeholder="Question sur le code…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();aiSend()}"></textarea>
+      <button onclick="aiSend()">OK</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── State ──
+let editor = null;
+let currentFile = null;
+const LANG = {sh:'shell',py:'python',js:'javascript',ts:'typescript',html:'html',css:'css',json:'json',yaml:'yaml',md:'markdown',sql:'sql'};
+const EXT = Object.fromEntries(Object.entries(LANG).map(([k,v])=>[v,k]));
+
+// ── Monaco ──
+require(['vs/editor/editor.main'], function() {
+  editor = monaco.editor.create(document.getElementById('monaco-container'), {
+    value: '# Script empty\n', language: 'shell', theme: 'vs-dark',
+    fontSize: 13, fontFamily: "'JetBrains Mono', monospace",
+    minimap: {enabled:false}, automaticLayout: true, wordWrap: 'on',
+    scrollBeyondLastLine: false, tabSize: 2,
+  });
+});
+
+function getCode() { return editor ? editor.getValue() : ''; }
+function setCode(v) { if(editor) editor.setValue(v); }
+
+function updateLang(name) {
+  const ext = name.split('.').pop().toLowerCase();
+  const lang = LANG[ext] || 'plaintext';
+  if (editor) monaco.editor.setModelLanguage(editor.getModel(), lang);
+}
+
+function setEditorLang(v) {
+  const lang = LANG[v] || 'plaintext';
+  if (editor) monaco.editor.setModelLanguage(editor.getModel(), lang);
+}
+
+// ── View switching ──
+function setView(v) {
+  ['editor','terminal','files'].forEach(id => {
+    document.getElementById('panel-'+id).classList.toggle('active', id===v);
+    document.querySelectorAll('.tab-btn')[['editor','terminal','files'].indexOf(id)].classList.toggle('active', id===v);
+  });
+  if (v==='files') loadFiles();
+}
+
+// ── API helpers ──
+async function api(path, opts={}) {
+  try {
+    const r = await fetch(path, {...opts, headers:{'Content-Type':'application/json',...opts.headers}});
+    return await r.json();
+  } catch(e) { return {error: e.message}; }
+}
+
+// ── Save ──
+async function saveFile() {
+  const name = document.getElementById('file-name').value.trim() || 'script.sh';
+  const type = document.getElementById('file-type').value;
+  const d = await api('/api/dev/save', {method:'POST', body:JSON.stringify({name, type, content:getCode()})});
+  toast(d.ok ? 'Sauvegarde reussie' : 'Erreur: '+(d.error||''));
+  if (d.ok) loadQuota();
+}
+
+// ── Files ──
+async function loadFiles() {
+  const type = document.getElementById('files-filter').value;
+  const d = await api('/api/dev/files?type='+type);
+  const list = document.getElementById('files-list');
+  if (!d.files || !d.files.length) { list.innerHTML = '<div style="color:#6b7280;font-size:13px;text-align:center;padding:30px 0">Aucun fichier</div>'; return; }
+  list.innerHTML = d.files.map(f => '<div class="file-item" onclick="openFile(\''+type+'\',\''+f.name+'\')">'
+    + '<span class="name">'+(type==='notes'?'📄 ':'📜 ')+f.name+'</span>'
+    + '<span class="meta">'+f.size_kb+'k <span style="color:#ef4444;cursor:pointer" onclick="event.stopPropagation();deleteFile(\''+type+'\',\''+f.name+'\')">✕</span></span>'
+    + '</div>').join('');
+}
+
+async function openFile(type, name) {
+  const d = await api('/api/dev/files/'+type+'/'+name);
+  if (d.content != null) {
+    setCode(d.content);
+    document.getElementById('file-name').value = name;
+    document.getElementById('file-type').value = type;
+    updateLang(name);
+    setView('editor');
+  }
+}
+
+async function deleteFile(type, name) {
+  if (!confirm('Supprimer '+name+' ?')) return;
+  await api('/api/dev/files/'+type+'/'+name, {method:'DELETE'});
+  loadFiles(); loadQuota();
+}
+
+// ── Quota ──
+async function loadQuota() {
+  const d = await api('/api/dev/quota');
+  if (d.mb != null) {
+    const pct = Math.min(100, d.mb/2.56);
+    document.getElementById('quota-fill').style.width = pct+'%';
+    document.getElementById('quota-label').textContent = d.mb.toFixed(1)+' / 256 Mo';
+  }
+}
+
+// ── Terminal ──
+async function termSend() {
+  const input = document.getElementById('term-input');
+  const cmd = input.value;
+  if (!cmd.trim()) return;
+  input.value = '';
+  const out = document.getElementById('terminal-out');
+  out.textContent += cmd+'\n';
+  out.scrollTop = out.scrollHeight;
+  const d = await api('/api/dev/terminal/send', {method:'POST', body:JSON.stringify({cmd: cmd+'\n'})});
+  setTimeout(termPoll, 100);
+}
+
+async function termPoll() {
+  const d = await api('/api/dev/terminal/read');
+  if (d.output) {
+    const out = document.getElementById('terminal-out');
+    out.textContent += d.output;
+    out.scrollTop = out.scrollHeight;
+  }
+}
+
+// Start terminal on load
+api('/api/dev/terminal/start', {method:'POST'}).then(() => {
+  termPollInterval = setInterval(termPoll, 200);
+});
+
+let termPollInterval;
+
+// ── AI Assistant ──
+async function aiSend() {
+  const input = document.getElementById('ai-input');
+  const msg = input.value.trim();
+  if (!msg) return;
+  input.value = '';
+  const msgs = document.getElementById('ai-messages');
+  const userDiv = document.createElement('div');
+  userDiv.className = 'ai-msg-user';
+  userDiv.textContent = '> '+msg;
+  msgs.appendChild(userDiv);
+
+  const botDiv = document.createElement('div');
+  botDiv.className = 'ai-msg-bot';
+  botDiv.innerHTML = '<span style="color:#6b7280">…</span>';
+  msgs.appendChild(botDiv);
+  msgs.scrollTop = msgs.scrollHeight;
+
+  const code = getCode();
+  const ctx = code ? '\n\nCode ouvert:\n```\n'+code.slice(0,1500)+'\n```' : '';
+  const prompt = msg + ctx;
+
+  try {
+    const resp = await fetch('/api/stream', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        provider: 'freellm', model: 'auto', thinking: false,
+        messages: [{role:'user', content: prompt}]
+      })
+    });
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '', full = '';
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream:true});
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const d = line.slice(6).trim();
+        if (d === '[DONE]') break;
+        try {
+          const obj = JSON.parse(d);
+          if (obj.content) {
+            full += obj.content;
+            botDiv.innerHTML = marked.parse(full);
+          }
+        } catch(e) {}
+      }
+    }
+    botDiv.querySelectorAll('pre code').forEach(b => { try{hljs.highlightElement(b)}catch(e){} });
+  } catch(e) {
+    botDiv.innerHTML = '<span style="color:#ef4444">Erreur: '+e.message+'</span>';
+  }
+}
+
+// ── Toast ──
+let toastTimer;
+function toast(msg, err) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.style.borderColor = err ? '#ef4444' : '#2a2d33';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.remove(), 2500);
+}
+
+// ── Init ──
+loadQuota();
+setInterval(loadQuota, 30000);
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@
 #!/usr/bin/env python3
 """Configuration : providers, modèles, prompts système, sessions."""
 import os, json, threading, hashlib
+from pathlib import Path
 import redis as _redis
 
 BASE_DIR     = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +15,15 @@ SAM_DIR = os.path.join(BASE_DIR, ".sam")
 os.makedirs(SAM_DIR, exist_ok=True)
 CONVS_DIR = os.path.join(SAM_DIR, "convs")
 os.makedirs(CONVS_DIR, exist_ok=True)
+
+# ── DevSpace ─────────────────────────────────────────────
+DEV_BASE = os.path.join(SAM_DIR, "dev")
+DEV_QUOTA = 256 * 1024 * 1024
+DEV_TYPES = ("scripts", "notes", "web", "cli", "ssh")
+DEV_MAX_FILE = 5 * 1024 * 1024
+DEV_ALLOWED = {".py", ".js", ".ts", ".html", ".css", ".sh", ".md", ".txt",
+               ".json", ".yml", ".yaml", ".conf", ".toml", ".sql", ".xml",
+               ".csv", ".env", ".cfg", ".ini", ".rst", ".dockerfile"}
 
 
 def email_to_conv_path(email):
