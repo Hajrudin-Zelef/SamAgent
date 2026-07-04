@@ -147,6 +147,16 @@ PROVIDERS = {
             "minimaxai/minimax-m2.7":                       "MiniMax M2.7 (NV)",
         }
     },
+    "google": {
+        "name": "Google Gemini",
+        "url":  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "local": False,
+        "models": {
+            "gemini-2.5-flash":  "Gemini 2.5 Flash — multimodal, rapide",
+            "gemma-4-12b-it":    "Gemma 4 12B — leger & precis",
+            "gemini-3.5-flash":  "Gemini 3.5 Flash — multimodal, performant",
+        }
+    },
     "local": {
         "name": "Local",
         "url":  None,

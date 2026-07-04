@@ -508,31 +508,63 @@ def dev_rename():
     return jsonify({"ok": True})
 
 
+_workspace_ctx_cache = {}
+_workspace_ctx_lock = threading.Lock()
+
+
 @dev_bp.route("/api/dev/workspace-context", methods=["GET"])
 def dev_workspace_context():
     """Concatène le contenu des fichiers texte du workspace pour donner du
-    contexte à l'IA (borné en taille pour rester raisonnable dans un prompt)."""
+    contexte à l'IA. Cache par signature (mtime+size) pour éviter de relire
+    tous les fichiers à chaque appel."""
     uid, err = _dev_auth()
     if err: return jsonify(err[0]), err[1]
     base = _workspace_dir(uid)
-    MAX_TOTAL = 20000
-    MAX_PER_FILE = 3000
-    parts, files = [], []
-    total = 0
+
+    sig_parts = []
     for p in sorted(base.rglob("*")):
-        if not p.is_file() or total >= MAX_TOTAL:
+        if p.is_file():
+            try:
+                st = p.stat()
+                sig_parts.append((str(p.relative_to(base)), st.st_mtime_ns, st.st_size))
+            except Exception:
+                pass
+    signature = hash(tuple(sig_parts))
+
+    with _workspace_ctx_lock:
+        cached = _workspace_ctx_cache.get(uid)
+        if cached and cached[0] == signature:
+            return jsonify(cached[1])
+
+    MAX_TOTAL = 150000
+    MAX_PER_FILE = 15000
+    parts, files, all_paths = [], [], []
+    total = 0
+    for rel, _, size in sig_parts:
+        all_paths.append(f"{rel} ({round(size/1024,1)}k)")
+        if total >= MAX_TOTAL:
             continue
+        p = base / rel
         try:
             text = p.read_text(encoding="utf-8", errors="replace")
         except Exception:
             continue
-        rel = str(p.relative_to(base))
         snippet = text[:MAX_PER_FILE]
-        block = f"\n### {rel}\n```\n{snippet}\n```\n"
+        truncated = len(text) > MAX_PER_FILE
+        block = f"\n### {rel}{' [TRONQUÉ]' if truncated else ''}\n```\n{snippet}\n```\n"
         total += len(block)
         parts.append(block)
         files.append(rel)
-    return jsonify({"context": "".join(parts), "files": files})
+
+    tree_txt = "\n".join(f"- {p}" for p in all_paths) or "(vide)"
+    header = f"### ARBORESCENCE COMPLÈTE DU WORKSPACE ({len(all_paths)} fichiers)\n{tree_txt}\n\n### CONTENU DES FICHIERS\n"
+    context = header + "".join(parts) if parts else header
+    result = {"context": context, "files": files, "all_paths": all_paths}
+
+    with _workspace_ctx_lock:
+        _workspace_ctx_cache[uid] = (signature, result)
+
+    return jsonify(result)
 
 
 @dev_bp.route("/api/dev/workspace", methods=["DELETE"])

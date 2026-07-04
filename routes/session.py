@@ -109,11 +109,14 @@ FRELLM_REASONING = [
     "meta-llama/llama-4-scout-17b-16e-instruct",
 ]
 
-# Groq Flash — 3 modèles rapides pour le mode Flash
-GROQ_FLASH = [
-    "llama-3.1-8b-instant",
-    "llama-3.3-70b-versatile",
-    "gemma2-9b-it",
+# Flash Pool — 6 modèles (3 Groq + 3 Google) pour le mode Flash
+FLASH_POOL = [
+    ("llama-3.1-8b-instant",    "groq"),
+    ("gemma2-9b-it",            "groq"),
+    ("llama-3.3-70b-versatile", "groq"),
+    ("gemini-2.5-flash",        "google"),
+    ("gemma-4-12b-it",         "google"),
+    ("gemini-3.5-flash",       "google"),
 ]
 
 # OpenRouter Moyen — 5 modèles les plus économes
@@ -502,36 +505,56 @@ def api_stream():
             yield "data: [DONE]\n\n"
             return
 
-        # ── Groq Flash auto-routing ────────────────────
+        # ── Flash auto-routing (Groq + Google) ──────────
         if provider == "groq" and model == "auto":
             from copy import deepcopy
-            routing = sess.setdefault("groq_routing", {})
-            last_model = routing.get("flash_last")
-            ml = GROQ_FLASH
-            if last_model and last_model in ml:
-                idx = (ml.index(last_model) + 1) % len(ml)
-            else:
-                idx = 0
-            candidates = ml[idx:] + ml[:idx]
+            import random
+            groq_key = _get_api_key(sid, "groq")
+            google_key = _get_api_key(sid, "google")
+
+            available = [(m, p) for (m, p) in FLASH_POOL
+                         if (p == "groq" and groq_key) or (p == "google" and google_key)]
+            random.shuffle(available)
             chosen = None
             r = None
-            for candidate in candidates:
+            for candidate_model, candidate_provider in available:
+                if candidate_provider == "groq":
+                    if not groq_key:
+                        continue
+                    c_url = PROVIDERS["groq"]["url"]
+                    c_headers = {"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"}
+                else:  # google
+                    if not google_key:
+                        continue
+                    c_url = PROVIDERS["google"]["url"]
+                    c_headers = {"Authorization": f"Bearer {google_key}", "Content-Type": "application/json"}
+                fail_reason = None
                 try:
-                    r = req.post(url, headers=headers,
-                        json={**deepcopy(payload), "model": candidate, "messages": messages},
+                    r = req.post(c_url, headers=c_headers,
+                        json={**deepcopy(payload), "model": candidate_model, "messages": messages},
                         stream=True, timeout=(5, 15))
                     r.raise_for_status()
-                    chosen = candidate
+                    chosen = candidate_model
+                    url = c_url
+                    headers = c_headers
                     break
-                except Exception:
+                except req.exceptions.HTTPError as e:
+                    fail_reason = f"{candidate_model}: HTTP {e.response.status_code if e.response is not None else '?'}"
+                    _log.warning("[flash] %s", fail_reason)
+                    r = None
+                    continue
+                except Exception as e:
+                    fail_reason = f"{candidate_model}: {type(e).__name__} {e}"
+                    _log.warning("[flash] %s", fail_reason)
                     r = None
                     continue
             if not chosen:
-                yield "data: " + json.dumps({"error": "Aucun modèle Groq disponible (timeout)"}) + "\n\n"
+                if not groq_key and not google_key:
+                    err_msg = "Aucune clé API Groq/Google configurée."
+                else:
+                    err_msg = "Aucun modèle Flash disponible (tous ont échoué — voir logs serveur)."
+                yield "data: " + json.dumps({"error": err_msg}) + "\n\n"
                 return
-            routing["flash_last"] = chosen
-            sess["groq_routing"] = routing
-            set_sess(sid, sess)
             effective_model_name = chosen
             full = ""
             for line in r.iter_lines():

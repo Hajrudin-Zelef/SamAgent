@@ -363,8 +363,8 @@
     </select>
     <input type="checkbox" id="web-search-toggle" style="display:none">
     <div id="cd-local-wrap" style="display:none">
-      <select id="local-engine"><option value="ollama">Ollama</option><option value="lmstudio">LM Studio</option><option value="llamacpp">llama.cpp</option></select>
-      <input type="text" id="local-url" value="http://localhost:11434">
+      <select id="local-engine"><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option><option value="llamacpp" selected>llama.cpp</option></select>
+      <input type="text" id="local-url" value="http://localhost:8084">
     </div>
 
     <!-- INPUT -->
@@ -537,7 +537,7 @@
               <select id="s-local-engine" class="s-input" style="width:auto;flex:1;min-width:160px">
                 <option value="ollama">Ollama (localhost:11434)</option>
                 <option value="lmstudio">LM Studio (localhost:1234)</option>
-                <option value="llamacpp">llama.cpp (localhost:8084)</option>
+                <option value="llamacpp" selected>llama.cpp (localhost:8084)</option>
               </select>
               <button class="s-btn" onclick="applyLocalEngine();checkLocalConnection()" style="white-space:nowrap">Vérifier</button>
             </div>

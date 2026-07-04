@@ -37,7 +37,17 @@ def index():
 
 @core_bp.route("/dev")
 def devspace():
-    return render_template("dev.html")
+    providers_data = {
+        k: {"name": v["name"], "local": v["local"], "models": v["models"]}
+        for k, v in PROVIDERS.items()
+    }
+    prompts_data = {
+        k: [n, p] for k, (n, p) in SYSTEM_PROMPTS.items()
+    }
+    return render_template("dev.html",
+                           providers_json=providers_data,
+                           prompts_json=prompts_data,
+                           prompts_dict=SYSTEM_PROMPTS)
 
 
 @core_bp.route("/api/auth/check")
