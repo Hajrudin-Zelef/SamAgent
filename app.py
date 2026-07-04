@@ -20,7 +20,7 @@ from routes.core    import core_bp
 from routes.session import session_bp
 from routes.sam     import sam_bp
 from routes.convs   import convs_bp
-from routes.dev     import dev_bp
+from routes.dev     import dev_bp, sock
 from core.auth      import auth_bp
 from core.config    import HISTORY_DIR
 
@@ -60,6 +60,7 @@ app.register_blueprint(session_bp)
 app.register_blueprint(sam_bp)
 app.register_blueprint(convs_bp)
 app.register_blueprint(dev_bp)
+sock.init_app(app)
 app.register_blueprint(auth_bp)
 
 # ── Cache statique (1 an, fingerprint par ?v= dans le HTML) ───────────────────

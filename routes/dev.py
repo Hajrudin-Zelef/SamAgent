@@ -7,12 +7,14 @@ from datetime import datetime
 from pathlib import Path
 
 import paramiko
+from flask_sock import Sock
 
 from flask import Blueprint, request, jsonify, session as flask_session
 
 from core.config import DEV_BASE, DEV_QUOTA, DEV_TYPES, DEV_MAX_FILE, DEV_ALLOWED, get_sess, set_sess, get_dev_state, set_dev_state, set_ssh_creds, get_ssh_creds, del_ssh_creds
 
 dev_bp = Blueprint("dev", __name__)
+sock = Sock()
 
 # ── Helpers ─────────────────────────────────────────────
 
@@ -215,159 +217,89 @@ def dev_set_state():
     return jsonify({"ok": True})
 
 
-# ── SSH Terminal ────────────────────────────────────────
+# ── SSH Terminal (WebSocket) ────────────────────────────
 
-_ssh_connections = {}
-_ssh_lock = threading.Lock()
-
-
-def _ssh_reconnect(uid):
-    """Reconnecte SSH à partir des credentials stockés dans Redis.
-    Permet à chaque worker gunicorn d'avoir sa propre connexion."""
-    creds = get_ssh_creds(uid)
-    if not creds:
-        return None
-    client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    try:
-        host = creds.get("host")
-        port = int(creds.get("port", 22))
-        username = creds.get("username")
-        password = creds.get("password")
-        if not host or not username:
-            return None
-        client.connect(host, port, username, password,
-                       timeout=5, allow_agent=False, look_for_keys=False)
-        channel = client.invoke_shell(term="xterm", width=200, height=50)
-        channel.settimeout(0.2)
-        conn = {"client": client, "channel": channel}
-        with _ssh_lock:
-            _ssh_connections[uid] = conn
-        print(f"[SSH RECONNECT] Reconnecté {username}@{host}:{port}")
-        return conn
-    except Exception as e:
-        print(f"[SSH RECONNECT] Échec: {e}")
-        try: client.close()
-        except: pass
-        return None
-
-
-@dev_bp.route("/api/dev/ssh/connect", methods=["POST"])
-def dev_ssh_connect():
+@sock.route("/ws/dev/ssh")
+def ws_ssh(ws):
+    """WebSocket terminal SSH — connexion persistante, pas de polling.
+    Évite le problème d'isolation mémoire entre workers gunicorn."""
     uid, err = _dev_auth()
-    if err: return jsonify(err[0]), err[1]
-    data = request.get_json(silent=True) or {}
-    host = data.get("host", "")
-    port = int(data.get("port", 22))
-    username = data.get("username", "")
-    password = data.get("password", "")
-    print(f"[SSH CONNECT] uid={uid}, host={host}, port={port}, user={username}")
-    if not host or not username:
-        return jsonify({"error": "Host et username requis"}), 400
+    if err:
+        ws.close(); return
 
-    with _ssh_lock:
-        old = _ssh_connections.pop(uid, None)
-        if old:
-            try: old["channel"].close()
-            except: pass
-            try: old["client"].close()
-            except: pass
+    # Attendre les identifiants de connexion
+    import json as _json
+    raw = ws.receive(timeout=15)
+    if not raw:
+        ws.close(); return
+    try:
+        cfg = _json.loads(raw)
+    except:
+        ws.close(); return
+
+    host = cfg.get("host", "").strip()
+    port = int(cfg.get("port", 22))
+    username = cfg.get("username", "").strip()
+    password = cfg.get("password", "")
+
+    if not host or not username:
+        ws.send(_json.dumps({"error": "Hôte et utilisateur requis"}))
+        ws.close(); return
 
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     try:
-        print(f"[SSH CONNECT] Connecting to {username}@{host}:{port}...")
         client.connect(host, port, username, password,
                        timeout=10, allow_agent=False, look_for_keys=False)
-        print(f"[SSH CONNECT] Connected! Invoking shell...")
         channel = client.invoke_shell(term="xterm", width=200, height=50)
-        channel.settimeout(0.2)
-        time.sleep(0.2)  # Laisser le shell envoyer son prompt
-        print(f"[SSH CONNECT] Shell ready. Storing connection...")
-        with _ssh_lock:
-            _ssh_connections[uid] = {"client": client, "channel": channel}
-        # Stocker les credentials dans Redis (pour reconnection inter-workers)
-        set_ssh_creds(uid, {"host": host, "port": port, "username": username, "password": password})
-        result = {"ok": True, "msg": f"Connecté à {username}@{host}:{port}"}
-        print(f"[SSH CONNECT] SUCCESS")
+        channel.settimeout(0.0)
     except Exception as e:
-        print(f"[SSH CONNECT] ERROR: {e}")
-        return jsonify({"error": str(e)}), 502
+        ws.send(_json.dumps({"error": str(e)}))
+        try: client.close()
+        except: pass
+        ws.close(); return
 
-    return jsonify(result)
+    ws.send(_json.dumps({"ok": True, "msg": f"Connecté à {username}@{host}:{port}"}))
+    stop = threading.Event()
 
+    def pump():
+        """Lit le canal SSH et pousse vers le WebSocket."""
+        while not stop.is_set():
+            try:
+                r, _, _ = select.select([channel], [], [], 0.05)
+                if r and channel.recv_ready():
+                    data = channel.recv(65536)
+                    if not data:
+                        break
+                    ws.send(data.decode("utf-8", errors="replace"))
+            except Exception:
+                break
+        stop.set()
 
-@dev_bp.route("/api/dev/ssh/read", methods=["GET"])
-def dev_ssh_read():
-    uid, err = _dev_auth()
-    if err: return jsonify(err[0]), err[1]
-    with _ssh_lock:
-        conn = _ssh_connections.get(uid)
-    if not conn:
-        # Auto-reconnect depuis Redis (permet multi-workers gunicorn)
-        conn = _ssh_reconnect(uid)
-    if not conn:
-        print(f"[SSH READ] No connection for {uid}")
-        return jsonify({"output": "", "running": False})
+    threading.Thread(target=pump, daemon=True).start()
 
-    output = ""
-    running = True
     try:
-        # Lire tout ce qui est disponible sans bloquer
-        ready = conn["channel"].recv_ready()
-        print(f"[SSH READ] recv_ready={ready}")
-        if ready:
-            data = conn["channel"].recv(4096)
-            print(f"[SSH READ] recv={len(data)} bytes")
-            if data:
-                output = data.decode("utf-8", errors="replace")
-            else:
-                # recv() retourna vide = EOF = channel fermé
-                print(f"[SSH READ] Empty data = EOF")
-                running = False
-    except (EOFError, OSError) as e:
-        # Channel fermé proprement
-        print(f"[SSH READ] Exception: {e}")
-        running = False
-    except Exception as e:
-        # Autre erreur mais on reste connecté
-        print(f"[SSH READ] Other error: {e}")
+        while not stop.is_set():
+            msg = ws.receive(timeout=0.5)
+            if msg is None:
+                continue
+            if msg.startswith('{'):
+                try:
+                    obj = _json.loads(msg)
+                    if obj.get("type") == "resize":
+                        channel.resize_pty(width=int(obj.get("cols",80)), height=int(obj.get("rows",24)))
+                        continue
+                except Exception:
+                    pass
+            channel.send(msg)
+    except Exception:
         pass
-    
-    print(f"[SSH READ] Returning: output_len={len(output)}, running={running}")
-    return jsonify({"output": output, "running": running})
-
-
-@dev_bp.route("/api/dev/ssh/send", methods=["POST"])
-def dev_ssh_send():
-    uid, err = _dev_auth()
-    if err: return jsonify(err[0]), err[1]
-    data = request.get_json(silent=True) or {}
-    cmd = data.get("cmd", "")
-    with _ssh_lock:
-        conn = _ssh_connections.get(uid)
-    if not conn or conn["channel"].closed:
-        return jsonify({"error": "SSH non connecte"}), 400
-    try:
-        conn["channel"].send(cmd)
-        return jsonify({"ok": True})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-
-@dev_bp.route("/api/dev/ssh/disconnect", methods=["POST"])
-def dev_ssh_disconnect():
-    uid, err = _dev_auth()
-    if err: return jsonify(err[0]), err[1]
-    with _ssh_lock:
-        conn = _ssh_connections.pop(uid, None)
-    if conn:
-        try: conn["channel"].close()
+    finally:
+        stop.set()
+        try: channel.close()
         except: pass
-        try: conn["client"].close()
+        try: client.close()
         except: pass
-    del_ssh_creds(uid)
-    return jsonify({"ok": True})
 
 
 # ── Code Run (fallback sans SSH) ────────────────────────
