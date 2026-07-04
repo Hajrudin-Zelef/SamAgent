@@ -205,3 +205,43 @@ def set_sess(sid, sess_data):
 
 def del_sess(sid):
     _SESS_REDIS.delete(_SESS_PREFIX + sid)
+
+# ── DevState — état persistant du workspace (tabs, curseur, etc.) ──
+_DEVSTATE_PREFIX = "samagent_devstate:"
+_DEVSTATE_TTL = 86400 * 30  # 30 jours
+
+def get_dev_state(dev_uid):
+    """Récupère l'état sauvegardé du workspace depuis Redis."""
+    raw = _SESS_REDIS.get(_DEVSTATE_PREFIX + dev_uid)
+    if raw is None:
+        return {}
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+def set_dev_state(dev_uid, state):
+    """Sauvegarde l'état du workspace dans Redis."""
+    _SESS_REDIS.setex(_DEVSTATE_PREFIX + dev_uid, _DEVSTATE_TTL, json.dumps(state))
+
+# ── SSH Credentials — stockage Redis pour reconnection inter-workers ──
+_SSHCRED_PREFIX = "samagent_sshcred:"
+_SSHCRED_TTL = 86400  # 24h
+
+def set_ssh_creds(dev_uid, creds):
+    """Sauvegarde les credentials SSH dans Redis."""
+    _SESS_REDIS.setex(_SSHCRED_PREFIX + dev_uid, _SSHCRED_TTL, json.dumps(creds))
+
+def get_ssh_creds(dev_uid):
+    """Récupère les credentials SSH depuis Redis."""
+    raw = _SESS_REDIS.get(_SSHCRED_PREFIX + dev_uid)
+    if raw is None:
+        return None
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return None
+
+def del_ssh_creds(dev_uid):
+    """Supprime les credentials SSH de Redis."""
+    _SESS_REDIS.delete(_SSHCRED_PREFIX + dev_uid)

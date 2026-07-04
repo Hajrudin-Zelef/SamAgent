@@ -39,7 +39,7 @@ app.config["COMPRESS_LEVEL"] = 6
 # ── Session Redis ──────────────────────────────────────────────────────────────
 app.config["SESSION_TYPE"]        = "redis"
 app.config["SESSION_REDIS"]       = redis.Redis(host="127.0.0.1", port=6379, db=0)
-app.config["SESSION_PERMANENT"]   = False
+app.config["SESSION_PERMANENT"]   = True
 app.config["SESSION_USE_SIGNER"]  = True
 app.config["SESSION_KEY_PREFIX"]  = "samagent:"
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
