@@ -35,6 +35,11 @@ def index():
                            prompts_dict=SYSTEM_PROMPTS)
 
 
+@core_bp.route("/dev")
+def devspace():
+    return render_template("dev.html")
+
+
 @core_bp.route("/api/auth/check")
 def auth_check():
     """Vérifie si au moins un compte vérifié existe (pour le flow de démarrage)."""
