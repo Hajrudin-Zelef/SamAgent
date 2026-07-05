@@ -77,16 +77,10 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
 <button onclick="setView('editor')" id="nav-editor" class="dv-nav-btn dv-nav-active"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Éditeur</button>
 <button onclick="setView('terminal')" id="nav-terminal" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>Terminal</button>
 <button onclick="setView('files')" id="nav-files" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>Fichiers</button>
-<button onclick="setView('diff')" id="nav-diff" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>Diff</button>
 <button onclick="setView('todo')" id="nav-todo" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>TODO</button>
 <button onclick="setView('snippets')" id="nav-snippets" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Snippets</button>
-<button onclick="setView('regex')" id="nav-regex" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Regex</button>
-<button onclick="setView('stats')" id="nav-stats" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Stats</button>
 <button onclick="setView('mdpreview')" id="nav-mdpreview" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>Preview</button>
 <button onclick="setView('history')" id="nav-history" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</button>
-<button onclick="setView('findreplace')" id="nav-findreplace" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>F&amp;R</button>
-<button onclick="setView('git')" id="nav-git" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 01-9 9"/></svg>Git</button>
-<button onclick="setView('run')" id="nav-run" class="dv-nav-btn"><svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>Run</button>
 </div>
 <button onclick="closeDevVault()" title="Fermer DevSpace" style="width:26px;height:26px;border-radius:6px;background:transparent;border:none;color:#5a5a62;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.12s" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e5'" onmouseout="this.style.background='transparent';this.style.color='#5a5a62'">
 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -196,35 +190,17 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
 <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
 </button>
 <div style="width:24px;height:1px;background:var(--cur-border);margin:4px 0;flex-shrink:0"></div>
-<button onclick="setView('diff')" id="dv-act-diff" title="Diff" style="flex-direction:column;width:48px;height:48px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:#9090a8;transition:.15s;flex-shrink:0" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e8'" onmouseout="this.style.background='transparent';this.style.color='#9090a8'">
-<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-</button>
 <button onclick="setView('todo')" id="dv-act-todo" title="TODO" style="flex-direction:column;width:48px;height:48px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:#9090a8;transition:.15s;flex-shrink:0" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e8'" onmouseout="this.style.background='transparent';this.style.color='#9090a8'">
 <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
 </button>
 <button onclick="setView('snippets')" id="dv-act-snippets" title="Snippets" style="flex-direction:column;width:48px;height:48px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:#9090a8;transition:.15s;flex-shrink:0" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e8'" onmouseout="this.style.background='transparent';this.style.color='#9090a8'">
 <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
 </button>
-<button onclick="setView('regex')" id="dv-act-regex" title="Regex" style="flex-direction:column;width:48px;height:48px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:#9090a8;transition:.15s;flex-shrink:0" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e8'" onmouseout="this.style.background='transparent';this.style.color='#9090a8'">
-<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-</button>
-<button onclick="setView('stats')" id="dv-act-stats" title="Stats" style="flex-direction:column;width:48px;height:48px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:#9090a8;transition:.15s;flex-shrink:0" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e8'" onmouseout="this.style.background='transparent';this.style.color='#9090a8'">
-<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-</button>
 <button onclick="setView('mdpreview')" id="dv-act-mdpreview" title="Preview MD" style="width:48px;height:48px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:#9090a8;transition:.15s;flex-shrink:0" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e8'" onmouseout="this.style.background='transparent';this.style.color='#9090a8'">
 <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
 </button>
 <button onclick="setView('history')" id="dv-act-history" title="History" style="flex-direction:column;width:48px;height:48px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:#9090a8;transition:.15s;flex-shrink:0" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e8'" onmouseout="this.style.background='transparent';this.style.color='#9090a8'">
 <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-</button>
-<button onclick="setView('findreplace')" id="dv-act-findreplace" title="Find &amp; Replace" style="width:48px;height:48px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:#9090a8;transition:.15s;flex-shrink:0" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e8'" onmouseout="this.style.background='transparent';this.style.color='#9090a8'">
-<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
-</button>
-<button onclick="setView('git')" id="dv-act-git" title="Git" style="flex-direction:column;width:48px;height:48px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:#9090a8;transition:.15s;flex-shrink:0" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e8'" onmouseout="this.style.background='transparent';this.style.color='#9090a8'">
-<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 01-9 9"/></svg>
-</button>
-<button onclick="setView('run')" id="dv-act-run" title="Run" style="flex-direction:column;width:48px;height:48px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;background:transparent;color:#9090a8;transition:.15s;flex-shrink:0" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='#e2e2e8'" onmouseout="this.style.background='transparent';this.style.color='#9090a8'">
-<svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
 </button>
 </div>
 <div id="left-panel" class="flex flex-col flex-1 overflow-hidden" style="min-width:0">
@@ -365,24 +341,7 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
 </div>
 <div id="files-list" class="flex-1 overflow-y-auto p-3 space-y-1"></div>
 </div>
-<div id="panel-diff" class="panel" style="flex-direction:column;background:var(--cur-bg)">
-<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--cur-bg2);border-bottom:1px solid var(--cur-border);flex-shrink:0">
-<span style="font-size:11px;font-weight:600;color:#c2c2c8">⟷ Diff Viewer</span>
-<div style="flex:1"></div>
-<button onclick="runDiff()" style="padding:3px 10px;border-radius:6px;font-size:11px;background:var(--cur-accent-dim);border:1px solid rgba(var(--cur-accent-rgb),.3);color:var(--cur-accent);cursor:pointer">Comparer</button>
-</div>
-<div style="display:flex;gap:8px;padding:8px;flex-shrink:0">
-<div style="flex:1">
-<div style="font-size:10px;color:#5a5a62;margin-bottom:4px;font-family:Geist Mono,monospace">FICHIER A</div>
-<textarea id="diff-a" placeholder="Collez le contenu A ici…" style="width:100%;height:120px;background:var(--cur-bg3);border:1px solid var(--cur-border);border-radius:6px;padding:8px;font-size:11px;color:#c2c2c8;font-family:Geist Mono,monospace;outline:none;resize:none"></textarea>
-</div>
-<div style="flex:1">
-<div style="font-size:10px;color:#5a5a62;margin-bottom:4px;font-family:Geist Mono,monospace">FICHIER B</div>
-<textarea id="diff-b" placeholder="Collez le contenu B ici…" style="width:100%;height:120px;background:var(--cur-bg3);border:1px solid var(--cur-border);border-radius:6px;padding:8px;font-size:11px;color:#c2c2c8;font-family:Geist Mono,monospace;outline:none;resize:none"></textarea>
-</div>
-</div>
-<div id="diff-output" style="flex:1;overflow-y:auto;padding:8px;font-family:Geist Mono,monospace;font-size:11px;line-height:1.7"></div>
-</div>
+
 <div id="panel-todo" class="panel" style="flex-direction:column;background:var(--cur-bg)">
 <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--cur-bg2);border-bottom:1px solid var(--cur-border);flex-shrink:0">
 <span style="font-size:11px;font-weight:600;color:#c2c2c8">✓ TODO Tracker</span>
@@ -403,33 +362,8 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
 </div>
 <div id="snippets-list" style="flex:1;overflow-y:auto;padding:0 8px 8px"></div>
 </div>
-<div id="panel-regex" class="panel" style="flex-direction:column;background:var(--cur-bg)">
-<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--cur-bg2);border-bottom:1px solid var(--cur-border);flex-shrink:0">
-<span style="font-size:11px;font-weight:600;color:#c2c2c8">🔍 Regex Tester</span>
-</div>
-<div style="padding:8px;display:flex;flex-direction:column;gap:8px;flex-shrink:0">
-<div style="display:flex;gap:6px;align-items:center">
-<span style="font-size:11px;color:#5a5a62;font-family:Geist Mono,monospace">/</span>
-<input id="regex-pattern" type="text" placeholder="pattern…" oninput="testRegex()"
-              style="flex:1;background:var(--cur-bg3);border:1px solid var(--cur-border);border-radius:6px;padding:5px 8px;font-size:12px;color:#e2e2e5;outline:none;font-family:Geist Mono,monospace"/>
-<span style="font-size:11px;color:#5a5a62;font-family:Geist Mono,monospace">/</span>
-<input id="regex-flags" type="text" placeholder="gi" value="gi" oninput="testRegex()"
-              style="width:48px;background:var(--cur-bg3);border:1px solid var(--cur-border);border-radius:6px;padding:5px 8px;font-size:12px;color:#a78bfa;outline:none;font-family:Geist Mono,monospace"/>
-</div>
-<textarea id="regex-input" placeholder="Texte de test…" oninput="testRegex()"
-            style="width:100%;height:100px;background:var(--cur-bg3);border:1px solid var(--cur-border);border-radius:6px;padding:8px;font-size:11px;color:#c2c2c8;font-family:Geist Mono,monospace;outline:none;resize:none"></textarea>
-<div id="regex-status" style="font-size:11px;font-family:Geist Mono,monospace;color:#5a5a62"></div>
-</div>
-<div id="regex-output" style="flex:1;overflow-y:auto;padding:0 8px 8px;font-family:Geist Mono,monospace;font-size:11px;line-height:1.7"></div>
-</div>
-<div id="panel-stats" class="panel" style="flex-direction:column;background:var(--cur-bg)">
-<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--cur-bg2);border-bottom:1px solid var(--cur-border);flex-shrink:0">
-<span style="font-size:11px;font-weight:600;color:#c2c2c8">📊 Code Stats</span>
-<div style="flex:1"></div>
-<button onclick="computeStats()" style="padding:3px 10px;border-radius:6px;font-size:11px;background:var(--cur-accent-dim);border:1px solid rgba(var(--cur-accent-rgb),.3);color:var(--cur-accent);cursor:pointer">Analyser</button>
-</div>
-<div id="stats-output" style="flex:1;overflow-y:auto;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start"></div>
-</div>
+
+
 <div id="panel-mdpreview" class="panel" style="flex-direction:column;background:var(--cur-bg)">
 <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--cur-bg2);border-bottom:1px solid var(--cur-border);flex-shrink:0">
 <span style="font-size:11px;font-weight:600;color:#c2c2c8">👁 Markdown Preview</span>
@@ -446,46 +380,9 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
 </div>
 <div id="history-snapshots" style="flex:1;overflow-y:auto;padding:8px"></div>
 </div>
-<div id="panel-findreplace" class="panel" style="flex-direction:column;background:var(--cur-bg)">
-<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--cur-bg2);border-bottom:1px solid var(--cur-border);flex-shrink:0">
-<span style="font-size:11px;font-weight:600;color:#c2c2c8">🔄 Find & Replace Global</span>
-</div>
-<div style="padding:8px;display:flex;flex-direction:column;gap:6px;flex-shrink:0">
-<input id="fr-find" type="text" placeholder="Rechercher…"
-            style="width:100%;background:var(--cur-bg3);border:1px solid var(--cur-border);border-radius:6px;padding:5px 8px;font-size:11px;color:#e2e2e5;outline:none;font-family:Geist Mono,monospace"/>
-<input id="fr-replace" type="text" placeholder="Remplacer par…"
-            style="width:100%;background:var(--cur-bg3);border:1px solid var(--cur-border);border-radius:6px;padding:5px 8px;font-size:11px;color:#e2e2e5;outline:none;font-family:Geist Mono,monospace"/>
-<div style="display:flex;gap:6px">
-<button onclick="frFind()" style="flex:1;padding:4px;border-radius:6px;font-size:11px;background:var(--cur-bg4);border:1px solid var(--cur-border);color:#9a9aa0;cursor:pointer">Trouver</button>
-<button onclick="frReplaceAll()" style="flex:1;padding:4px;border-radius:6px;font-size:11px;background:var(--color-brand);border:none;color:#fff;cursor:pointer;font-weight:600">Tout remplacer</button>
-</div>
-</div>
-<div id="fr-results" style="flex:1;overflow-y:auto;padding:0 8px 8px;font-family:Geist Mono,monospace;font-size:11px"></div>
-</div>
-<div id="panel-git" class="panel" style="flex-direction:column;background:var(--cur-bg)">
-<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--cur-bg2);border-bottom:1px solid var(--cur-border);flex-shrink:0">
-<span style="font-size:11px;font-weight:600;color:#c2c2c8">⎇ Git Status</span>
-<div style="flex:1"></div>
-<button onclick="fetchGitStatus()" style="padding:3px 10px;border-radius:6px;font-size:11px;background:var(--cur-accent-dim);border:1px solid rgba(var(--cur-accent-rgb),.3);color:var(--cur-accent);cursor:pointer">↻ Refresh</button>
-</div>
-<div id="git-output" style="flex:1;overflow-y:auto;padding:8px;font-family:Geist Mono,monospace;font-size:11px"></div>
-</div>
-<div id="panel-run" class="panel" style="flex-direction:column;background:var(--cur-bg)">
-<div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--cur-bg2);border-bottom:1px solid var(--cur-border);flex-shrink:0">
-<span style="font-size:11px;font-weight:600;color:#c2c2c8">&#9654; Run &amp; Output</span>
-<div style="flex:1"></div>
-<select id="run-lang" style="font-size:11px;background:var(--cur-bg3);border:1px solid var(--cur-border);color:#c2c2c8;border-radius:6px;padding:2px 6px;font-family:Geist Mono,monospace">
-<option value="python">Python</option>
-<option value="node">Node.js</option>
-<option value="bash">Bash</option>
-</select>
-<button onclick="runCode()" style="padding:3px 10px;border-radius:6px;font-size:11px;background:rgba(134,239,172,.1);border:1px solid rgba(134,239,172,.3);color:#86efac;cursor:pointer">&#9654; Exécuter</button>
-<button onclick="document.getElementById('run-output').innerHTML=''" style="padding:3px 10px;border-radius:6px;font-size:11px;background:var(--cur-bg3);border:1px solid var(--cur-border);color:#5a5a62;cursor:pointer">&#10005; Clear</button>
-</div>
-<div id="run-output" style="flex:1;overflow-y:auto;padding:12px;font-family:Geist Mono,monospace;font-size:11px;line-height:1.7;white-space:pre-wrap;color:#c2c2c8">
-<div style="color:#3a3a3f;font-size:11px">Prêt — sélectionne un langage et clique &#9654; Exécuter</div>
-</div>
-</div>
+
+
+
 </div>
 <div class="resize-handle hidden md:block" id="resize-handle"></div>
 <div id="right-panel" class="hidden md:flex flex-row border-l border-dark-border bg-dark-900 overflow-hidden" style="width:720px;min-width:480px;max-width:900px">

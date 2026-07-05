@@ -2065,37 +2065,8 @@ function problemsRemoveFile(filePath) {
   if (currentView === 'problems') problemsRenderPanel();
 }
 
-function problemsRenderPanel() {
-  const el = document.getElementById('problems-list');
-  if (!el) return;
-  const total = _problemsTotal;
-  document.getElementById('problems-count').textContent = total + ' problème' + (total > 1 ? 's' : '');
-  if (!total) {
-    el.innerHTML = '<div style="padding:24px;text-align:center;font-size:12px;color:#4b5563">Aucun problème détecté</div>';
-    return;
-  }
-  const files = Object.keys(_problems).sort();
-  let html = '';
-  files.forEach(f => {
-    const probs = _problems[f];
-    html += `<div style="border-bottom:1px solid var(--cur-border)">
-      <div onclick="problemsOpenFile('${escHtml(f)}',1,1)" style="display:flex;align-items:center;gap:6px;padding:5px 12px;cursor:pointer;font-size:11px;color:#9ca3af;font-family:Geist Mono,monospace;background:var(--cur-bg2);user-select:none" onmouseover="this.style.color='#e2e2e8'" onmouseout="this.style.color='#9ca3af'">
-        <svg width="12" height="12" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-        <span style="flex:1;overflow:hidden;text-overflow:ellipsis">${escHtml(f)}</span>
-        <span style="color:#6b7280;font-size:10px">(${probs.length})</span>
-      </div>`;
-    probs.forEach(p => {
-      const col = p.severity === 8 ? '#ef4444' : '#f0c674';
-      html += `<div onclick="problemsOpenFile('${escHtml(f)}',${p.line},${p.col})" style="display:flex;align-items:center;gap:8px;padding:3px 12px 3px 28px;cursor:pointer;font-size:11px;font-family:Geist Mono,monospace;color:#c2c2c8;user-select:none" onmouseover="this.style.background='var(--cur-bg3)'" onmouseout="this.style.background=''">
-        <span style="width:7px;height:7px;border-radius:50%;background:${col};flex-shrink:0"></span>
-        <span style="color:#6b7280;flex-shrink:0">L${p.line}:${p.col}</span>
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(p.message)}</span>
-      </div>`;
-    });
-    html += '</div>';
-  });
-  el.innerHTML = html;
-}
+
+function problemsRenderPanel() {} /* stub — panel removed */
 
 function problemsUpdateBadge() {
   const n = document.getElementById('nav-problems-badge');
@@ -2407,9 +2378,9 @@ function dvRunFile() {
       else if (ext==='js') runLangEl.value = 'node';
       else runLangEl.value = 'bash';
     }
-    setView('run');
+    toast('▶ Lancement...');
     toast('▶ ' + cmd + ' (panel Run)');
-    setTimeout(runCode, 100);
+    // panel Run supprimé
   }
 }
 
@@ -2435,12 +2406,9 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key==='1')       { e.preventDefault(); setView('editor'); }
   if (e.ctrlKey && e.key==='2')       { e.preventDefault(); setView('files'); }
   if (e.ctrlKey && e.key==='3')       { e.preventDefault(); setView('terminal'); }
-  if (e.ctrlKey && e.key==='4')       { e.preventDefault(); setView('diff'); }
-  if (e.ctrlKey && e.key==='5')       { e.preventDefault(); setView('todo'); }
-  if (e.ctrlKey && e.key==='6')       { e.preventDefault(); setView('snippets'); }
-  if (e.ctrlKey && e.key==='7')       { e.preventDefault(); setView('regex'); }
-  if (e.ctrlKey && e.key==='8')       { e.preventDefault(); setView('run'); }
-  if (e.ctrlKey && e.key==='9')       { e.preventDefault(); setView('history'); }
+  if (e.ctrlKey && e.key==='4')       { e.preventDefault(); setView('todo'); }
+  if (e.ctrlKey && e.key==='5')       { e.preventDefault(); setView('snippets'); }
+  if (e.ctrlKey && e.key==='6')       { e.preventDefault(); setView('history'); }
   if (e.ctrlKey && e.shiftKey && e.key==='S') { e.preventDefault(); dvSaveAs(); }
   if (e.ctrlKey && e.shiftKey && e.key==='W') { e.preventDefault(); dvCloseFile(); }
   if (e.key==='F5')                   { e.preventDefault(); dvRunFile(); }
@@ -2485,7 +2453,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ── setView étendu ───────────────────────────────────────────────────────────
-const _dvViews = ['editor','terminal','files','diff','todo','snippets','regex','stats','mdpreview','history','findreplace','search','problems','git','run'];
+const _dvViews = ['editor','terminal','files','todo','snippets','mdpreview','history'];
 function setView(v) {
   _setViewBase(v);
   _dvViews.forEach(id => {
@@ -2503,34 +2471,12 @@ function setView(v) {
   if (nav) { nav.style.background='var(--cur-accent-dim)'; nav.style.color='var(--cur-accent)'; }
   if (act) { act.style.background='var(--cur-accent-dim)'; act.style.color='var(--cur-accent)'; const ind=act.querySelector('.dv-act-indicator'); if(ind) ind.style.display='block'; }
   if (v==='mdpreview') refreshMdPreview();
-  if (v==='stats') computeStats();
-  if (v==='git') fetchGitStatus();
   if (v==='search') { const inp = document.getElementById('gs-query'); if (inp) setTimeout(() => inp.focus(), 100); }
-  if (v==='problems') problemsRenderPanel();
-  if (v==='run') document.getElementById('run-output').innerHTML='<div style="color:#3a3a3f;font-size:11px">Prêt — sélectionne un langage et clique &#9654; Exécuter</div>';
   if (v==='todo') scanTodos();
   if (v==='history') renderSnapshots();
 }
 
 // ── 1. DIFF VIEWER ────────────────────────────────────────────────────────────
-function runDiff() {
-  const a = document.getElementById('diff-a').value.split('\n');
-  const b = document.getElementById('diff-b').value.split('\n');
-  const out = document.getElementById('diff-output');
-  let html = '';
-  const max = Math.max(a.length, b.length);
-  for (let i = 0; i < max; i++) {
-    const la = a[i] ?? '';
-    const lb = b[i] ?? '';
-    if (la === lb) {
-      html += `<div style="padding:1px 8px;color:#5a5a62"> ${escDiff(la)}</div>`;
-    } else {
-      if (la !== undefined) html += `<div style="padding:1px 8px;background:rgba(239,68,68,.12);color:#f87171">- ${escDiff(la)}</div>`;
-      if (lb !== undefined) html += `<div style="padding:1px 8px;background:rgba(34,197,94,.1);color:#86efac">+ ${escDiff(lb)}</div>`;
-    }
-  }
-  out.innerHTML = html || '<div style="color:#5a5a62;padding:8px">Aucune différence</div>';
-}
 function escDiff(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 // ── 2. TODO TRACKER ───────────────────────────────────────────────────────────
@@ -2578,52 +2524,7 @@ function deleteSnippet(i) { _snippets.splice(i,1); saveSnippets(); renderSnippet
 renderSnippets(_snippets);
 
 // ── 4. REGEX TESTER ───────────────────────────────────────────────────────────
-function testRegex() {
-  const pat = document.getElementById('regex-pattern').value;
-  const flags = document.getElementById('regex-flags').value;
-  const text = document.getElementById('regex-input').value;
-  const status = document.getElementById('regex-status');
-  const out = document.getElementById('regex-output');
-  if (!pat) { status.textContent=''; out.innerHTML=''; return; }
-  try {
-    const re = new RegExp(pat, flags);
-    const matches = [...text.matchAll(new RegExp(pat, flags.includes('g')?flags:flags+'g'))];
-    status.textContent = `${matches.length} correspondance(s)`;
-    status.style.color = matches.length ? 'var(--cur-accent)' : '#f87171';
-    out.innerHTML = matches.map(m=>`<div style="padding:3px 8px;border-bottom:1px solid var(--cur-border)">
-      <span style="color:var(--cur-accent)">${escDiff(m[0])}</span>
-      <span style="color:#3a3a3f;font-size:10px"> @ pos ${m.index}</span>
-      ${m.slice(1).map((g,i)=>`<span style="color:#9a9aa0;font-size:10px"> groupe${i+1}:${escDiff(g??'')}</span>`).join('')}
-    </div>`).join('') || '<div style="color:#5a5a62;padding:8px">Aucune correspondance</div>';
-  } catch(e) { status.textContent = e.message; status.style.color='#f87171'; out.innerHTML=''; }
-}
-
 // ── 5. CODE STATS ─────────────────────────────────────────────────────────────
-function computeStats() {
-  const code = monacoEditor ? monacoEditor.getValue() : '';
-  const lines = code.split('\n');
-  const blank = lines.filter(l=>!l.trim()).length;
-  const comments = lines.filter(l=>/^\s*(\/\/|#|\/\*|\*)/.test(l)).length;
-  const funcs = (code.match(/function\s+\w+|def\s+\w+|=>\s*{|\w+\s*=\s*function/g)||[]).length;
-  const words = code.trim() ? code.trim().split(/\s+/).length : 0;
-  const chars = code.length;
-  const el = document.getElementById('stats-output');
-  const stat = (label, val, color='#c2c2c8') =>
-    `<div style="background:var(--cur-bg3);border:1px solid var(--cur-border);border-radius:8px;padding:10px 12px">
-      <div style="font-size:10px;color:#5a5a62;font-family:Geist Mono,monospace;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px">${label}</div>
-      <div style="font-size:20px;font-weight:700;color:${color};font-family:Geist Mono,monospace">${val}</div>
-    </div>`;
-  el.innerHTML =
-    stat('Lignes totales', lines.length, 'var(--cur-accent)') +
-    stat('Lignes vides', blank) +
-    stat('Commentaires', comments, '#60a5fa') +
-    stat('Fonctions', funcs, '#86efac') +
-    stat('Mots', words) +
-    stat('Caractères', chars) +
-    stat('Taille', chars > 1024 ? (chars/1024).toFixed(1)+'KB' : chars+'B', '#fb923c') +
-    stat('Complexité', funcs > 10 ? '🔴 Élevée' : funcs > 5 ? '🟡 Moyenne' : '🟢 Faible');
-}
-
 // ── 6. MARKDOWN PREVIEW ───────────────────────────────────────────────────────
 function refreshMdPreview() {
   const code = monacoEditor ? monacoEditor.getValue() : '';
@@ -2661,250 +2562,8 @@ function deleteSnapshot(i) { _snapshots.splice(i,1); localStorage.setItem('dv-sn
 renderSnapshots();
 
 // ── 8. FIND & REPLACE GLOBAL ─────────────────────────────────────────────────
-function frFind() {
-  const q = document.getElementById('fr-find').value.trim(); if (!q) return;
-  const code = monacoEditor ? monacoEditor.getValue() : '';
-  const lines = code.split('\n');
-  const results = [];
-  lines.forEach((l,i) => { if (l.includes(q)) results.push({line:i+1, text:l.trim()}); });
-  const el = document.getElementById('fr-results');
-  const safeQ = escDiff(q);
-  el.innerHTML = results.length
-    ? `<div style="color:#5a5a62;font-size:10px;padding:4px 0;font-family:Geist Mono,monospace">${results.length} résultat(s)</div>` +
-      results.map(r=>{
-        const safeTxt = escDiff(r.text);
-        const highlighted = safeTxt.split(safeQ).join(`<mark style="background:rgba(var(--cur-accent-rgb),.3);color:var(--cur-accent);border-radius:2px">${safeQ}</mark>`);
-        return `<div style="padding:4px 0;border-bottom:1px solid var(--cur-border);cursor:pointer;font-family:Geist Mono,monospace" onclick="monacoEditor&&monacoEditor.revealLineInCenter(${r.line})">
-          <span style="color:#5a5a62;font-size:10px;margin-right:6px">L${r.line}</span>
-          <span style="font-size:11px;color:#c2c2c8">${highlighted}</span>
-        </div>`;
-      }).join('')
-    : '<div style="color:#5a5a62;padding:8px;font-family:Geist Mono,monospace;font-size:11px">Aucun résultat</div>';
-}
-function frReplaceAll() {
-  const q = document.getElementById('fr-find').value; if (!q) return;
-  const r = document.getElementById('fr-replace').value;
-  if (!monacoEditor) return;
-  const code = monacoEditor.getValue();
-  const count = (code.split(q).length - 1);
-  if (count === 0) { toast('Aucune occurrence trouvée'); return; }
-  const model = monacoEditor.getModel();
-  const newCode = code.split(q).join(r);
-  model.pushEditOperations([], [{
-    range: model.getFullModelRange(),
-    text: newCode
-  }], () => null);
-  toast(`↺ ${count} remplacement(s) effectué(s)`);
-  frFind();
-}
-
 // ── 10. RUN & OUTPUT ──────────────────────────────────────────────────────────
-async function runCode() {
-  const code = monacoEditor ? monacoEditor.getValue() : '';
-  const lang = document.getElementById('run-lang').value;
-  const out = document.getElementById('run-output');
-  out.innerHTML = '<div style="color:#5a5a62;font-family:Geist Mono,monospace;font-size:11px">⏳ Exécution...</div>';
-  try {
-    const r = await fetch('/api/run', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({code, lang})
-    });
-    if (!r.ok) throw new Error('API non disponible (HTTP ' + r.status + ')');
-    const data = await r.json();
-    const stdout = data.stdout || '';
-    const stderr = data.stderr || '';
-    out.innerHTML =
-      (stdout ? '<div style="color:#86efac;font-size:10px;margin-bottom:4px;font-family:Geist Mono,monospace">stdout</div><div style="color:#c2c2c8">' + escDiff(stdout) + '</div>' : '') +
-      (stderr ? '<div style="color:#f87171;font-size:10px;margin-top:8px;margin-bottom:4px;font-family:Geist Mono,monospace">stderr</div><div style="color:#f87171">' + escDiff(stderr) + '</div>' : '') +
-      (!stdout && !stderr ? '<div style="color:#5a5a62;font-size:11px">Aucune sortie</div>' : '');
-  } catch(e) {
-    out.innerHTML = '<div style="color:#f87171;font-family:Geist Mono,monospace;font-size:11px">Erreur : ' + e.message + '<br><br>Connectez un endpoint POST /api/run → {code, lang} → {stdout, stderr}</div>';
-  }
-}
 // ── 9. GIT (status, add, commit, push, pull, log, branch) ─────────────────
-let _gitTab = 'changes';
-let _gitLoading = false;
-let _gitData = null;
-
-function gitToggleTab(tab) {
-  _gitTab = tab;
-  document.querySelectorAll('.git-tab').forEach(el => {
-    const isActive = el.dataset.gitTab === tab;
-    el.style.background = isActive ? 'var(--cur-accent-dim)' : 'transparent';
-    el.style.color = isActive ? 'var(--cur-accent)' : '#6b7280';
-  });
-  gitRenderTab();
-}
-
-function gitRenderTab() {
-  const el = document.getElementById('git-panel-content');
-  if (!el) return;
-  const tips = {
-    changes: gitRenderChanges,
-    log: gitRenderLog,
-    branches: gitRenderBranches
-  };
-  (tips[_gitTab] || gitRenderChanges)();
-}
-
-async function fetchGitStatus() {
-  const ch = document.getElementById('git-panel-content');
-  const branchEl = document.getElementById('git-branch-badge');
-  const aheadEl = document.getElementById('git-ahead');
-  const behindEl = document.getElementById('git-behind');
-  const commitArea = document.getElementById('git-commit-area');
-  try {
-    const r = await fetch('/api/git-status');
-    if (!r.ok) throw new Error('API non disponible');
-    const d = await r.json();
-    if (d.error === 'no_repo') {
-      if (branchEl) branchEl.textContent = '—';
-      if (aheadEl) { aheadEl.style.display = 'none'; }
-      if (behindEl) { behindEl.style.display = 'none'; }
-      if (commitArea) commitArea.style.display = 'none';
-      if (ch) ch.innerHTML = '<div style="padding:24px;text-align:center;font-size:12px;color:#4b5563">Pas de dépôt git.<br><span style="font-size:11px;color:#6b7280">Utilise le terminal pour faire <code style="background:var(--cur-bg3);padding:1px 4px;border-radius:3px">git init</code></span></div>';
-      _gitData = d;
-      return;
-    }
-    if (branchEl) { branchEl.textContent = d.branch || '—'; }
-    if (aheadEl) { aheadEl.textContent = '↑' + (d.ahead || 0); aheadEl.style.display = d.ahead ? '' : 'none'; }
-    if (behindEl) { behindEl.textContent = '↓' + (d.behind || 0); behindEl.style.display = d.behind ? '' : 'none'; }
-    _gitData = d;
-    if (_gitTab === 'changes') gitRenderChanges();
-  } catch(e) {
-    if (ch) ch.innerHTML = '<div style="padding:8px;font-size:11px;color:#5a5a62">API git non disponible</div>';
-  }
-}
-
-function gitRenderChanges() {
-  const el = document.getElementById('git-panel-content');
-  if (!el) return;
-  const d = _gitData || { changed: [] };
-  if (!d.changed || !d.changed.length) {
-    el.innerHTML = '<div style="padding:24px;text-align:center;font-size:12px;color:#4b5563">✓ Aucun changement</div>';
-    document.getElementById('git-commit-area').style.display = 'none';
-    return;
-  }
-  document.getElementById('git-commit-area').style.display = '';
-  let html = '<div style="padding:4px 8px;display:flex;gap:6px;border-bottom:1px solid var(--cur-border)">' +
-    '<button onclick="gitStageAll()" style="padding:3px 10px;border-radius:6px;font-size:11px;background:var(--cur-accent-dim);border:1px solid rgba(var(--cur-accent-rgb),.3);color:var(--cur-accent);cursor:pointer">+ Tout staguer</button>' +
-    '<div style="flex:1"></div>' +
-    '<span style="font-size:10px;color:#6b7280;padding:3px 0;font-family:Geist Mono,monospace">' + d.changed.length + ' fichier' + (d.changed.length>1?'s':'') + '</span></div>';
-  d.changed.forEach(f => {
-    const statusColors = { M: '#f0c674', A: '#4ade80', D: '#ef4444', '?': '#6b7280', R: '#58a6ff', C: '#58a6ff' };
-    const statusLabels = { M: 'M', A: 'A', D: 'D', '?': '?', R: 'R', C: 'C' };
-    const sc = statusColors[f.status] || '#6b7280';
-    html += '<div style="display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:11px;font-family:Geist Mono,monospace;color:#c2c2c8">' +
-      '<span style="color:' + sc + ';font-weight:700;width:16px;flex-shrink:0">' + (statusLabels[f.status]||f.status) + '</span>' +
-      '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">' + escHtml(f.path) + '</span>' +
-      (f.staged ? '<span style="color:#4ade80;font-size:9px">✓</span>' : '');
-    if (!f.staged) {
-      html += '<button onclick="gitStageFile(\'' + escHtml(f.path) + '\')" style="background:none;border:1px solid var(--cur-border);color:#6b7280;cursor:pointer;font-size:9px;padding:1px 5px;border-radius:4px" onmouseover="this.style.color=\'#c2c2c8\'" onmouseout="this.style.color=\'#6b7280\'">+</button>';
-    }
-    html += '</div>';
-  });
-  el.innerHTML = html;
-}
-
-async function gitStageAll() {
-  try {
-    const r = await fetch('/api/git-add', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{"files":["."]}' });
-    const d = await r.json();
-    if (d.error) { toast('❌ ' + d.error, 'error'); return; }
-    fetchGitStatus();
-    toast('✓ Tout staguer');
-  } catch(e) { toast('❌ Erreur réseau', 'error'); }
-}
-
-async function gitStageFile(path) {
-  try {
-    const r = await fetch('/api/git-add', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({files:[path]}) });
-    const d = await r.json();
-    if (d.error) { toast('❌ ' + d.error, 'error'); return; }
-    fetchGitStatus();
-  } catch(e) { toast('❌ Erreur réseau', 'error'); }
-}
-
-async function gitCommit() {
-  const inp = document.getElementById('git-commit-msg');
-  const msg = inp ? inp.value.trim() : '';
-  if (!msg) { toast('❌ Message de commit requis', 'error'); return; }
-  const btn = document.getElementById('git-commit-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Commit…'; }
-  try {
-    const r = await fetch('/api/git-commit', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({message:msg}) });
-    const d = await r.json();
-    if (d.error) { toast('❌ ' + d.error, 'error'); if(btn){btn.disabled=false;btn.textContent='Commit';} return; }
-    if (inp) inp.value = '';
-    fetchGitStatus();
-    toast('✓ Commit effectué');
-  } catch(e) { toast('❌ Erreur réseau', 'error'); }
-  if (btn) { btn.disabled = false; btn.textContent = 'Commit'; }
-}
-
-async function gitPush() {
-  _gitLoading = true;
-  const btn = document.getElementById('git-push-btn');
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="animate-pulse">⏳ Push…</span>'; }
-  try {
-    const r = await fetch('/api/git-push', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
-    const d = await r.json();
-    if (d.error) { toast('❌ ' + d.error, 'error'); } else { toast('✓ Push effectué'); }
-  } catch(e) { toast('❌ Erreur réseau', 'error'); }
-  _gitLoading = false;
-  if (btn) { btn.disabled = false; btn.textContent = 'Push'; }
-}
-
-async function gitPull() {
-  _gitLoading = true;
-  const btn = document.getElementById('git-pull-btn');
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="animate-pulse">⏳ Pull…</span>'; }
-  try {
-    const r = await fetch('/api/git-pull', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
-    const d = await r.json();
-    if (d.error) { toast('❌ ' + d.error, 'error'); } else { toast('✓ Pull effectué'); fetchGitStatus(); }
-  } catch(e) { toast('❌ Erreur réseau', 'error'); }
-  _gitLoading = false;
-  if (btn) { btn.disabled = false; btn.textContent = 'Pull'; }
-}
-
-async function gitLog() {
-  const el = document.getElementById('git-panel-content');
-  if (!el) return;
-  el.innerHTML = '<div style="padding:8px;font-size:11px;color:#5a5a62">Chargement…</div>';
-  try {
-    const r = await fetch('/api/git-log');
-    if (!r.ok) throw new Error('API non disponible');
-    const d = await r.json();
-    el.innerHTML = '<pre style="font-size:11px;color:#c2c2c8;font-family:Geist Mono,monospace;white-space:pre-wrap;padding:8px;margin:0">' + escDiff(d.output||'Aucun commit') + '</pre>';
-  } catch(e) {
-    el.innerHTML = '<div style="padding:8px;font-size:11px;color:#5a5a62">API git non disponible</div>';
-  }
-}
-
-async function gitBranches() {
-  const el = document.getElementById('git-panel-content');
-  if (!el) return;
-  el.innerHTML = '<div style="padding:8px;font-size:11px;color:#5a5a62">Chargement…</div>';
-  try {
-    const r = await fetch('/api/git-branch');
-    if (!r.ok) throw new Error('API non disponible');
-    const d = await r.json();
-    let html = '<div style="padding:4px 8px;font-size:10px;color:#6b7280;text-transform:uppercase;letter-spacing:.05em">Branches</div>';
-    (d.branches||[]).forEach(b => {
-      const isCurrent = b === d.current;
-      html += '<div style="display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:11px;font-family:Geist Mono,monospace;color:' + (isCurrent?'var(--cur-accent)':'#c2c2c8') + '">' +
-        (isCurrent?'<span style="color:var(--cur-accent)">➤</span>':'<span style="color:transparent">•</span>') +
-        '<span>' + escHtml(b) + '</span>' +
-        (isCurrent?'<span style="font-size:9px;color:#6b7280;margin-left:4px">(courante)</span>':'') +
-        '</div>';
-    });
-    el.innerHTML = html;
-  } catch(e) {
-    el.innerHTML = '<div style="padding:8px;font-size:11px;color:#5a5a62">API git non disponible</div>';
-  }
-}
 
 // ── 11. MULTI-TERMINAL (xterm.js local) ──────────────────────────────────
 let _terminals = {};      // {termId: {term, fit, pollTimer, running}}
