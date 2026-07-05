@@ -1,0 +1,163 @@
+/* ── Cartes ── */
+.card {
+  cursor: pointer;
+  transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.card:hover {
+  border-color: var(--c-text3);
+  background: var(--c-surface2);
+}
+.card.selected {
+  border-color: #4f8ef7;
+  background: rgba(79,142,247,.06);
+  box-shadow: 0 0 0 1px rgba(79,142,247,.15);
+}
+
+/* ── Overlay ── */
+#detail-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0,0,0,.65);
+  backdrop-filter: blur(4px);
+  align-items: center;
+  justify-content: center;
+  animation: overlayIn .2s ease both;
+}
+#detail-overlay.show {
+  display: flex;
+}
+@keyframes overlayIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ── Modal ── */
+#detail-modal {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 18px;
+  max-width: 620px;
+  width: 92vw;
+  max-height: 88vh;
+  overflow-y: auto;
+  box-shadow: 0 24px 80px rgba(0,0,0,.6);
+  animation: modalIn .3s cubic-bezier(.16,1,.3,1) both;
+}
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(.95) translateY(10px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+#detail-modal .dm-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 26px 28px 0;
+}
+#detail-modal .dm-header h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--c-text);
+  margin: 0;
+}
+#detail-modal .dm-close {
+  background: var(--c-surface2);
+  border: 1px solid var(--c-border);
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  color: var(--c-text2);
+  font-size: 1.1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all .15s;
+}
+#detail-modal .dm-close:hover {
+  background: var(--c-border);
+  color: var(--c-text);
+}
+
+/* ── Meta tags ── */
+#detail-modal .dm-meta {
+  display: flex;
+  gap: 8px;
+  padding: 10px 28px 0;
+  flex-wrap: wrap;
+}
+#detail-modal .dm-tag {
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--c-surface2);
+  color: var(--c-text2);
+  border: 1px solid var(--c-border);
+}
+#detail-modal .dm-tag strong {
+  color: var(--c-text);
+  font-weight: 500;
+  margin-right: 4px;
+}
+
+/* ── Description ── */
+#detail-modal .dm-desc {
+  padding: 18px 28px 0;
+  font-size: 13.5px;
+  color: var(--c-text2);
+  line-height: 1.7;
+}
+
+/* ── Essayez-le ── */
+#detail-modal .dm-try-section {
+  padding: 22px 28px 28px;
+}
+#detail-modal .dm-try-title {
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--c-text3);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin-bottom: 10px;
+}
+#detail-modal .dm-try-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#detail-modal .dm-try-item {
+  background: var(--c-surface2);
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-size: 13px;
+  color: var(--c-text);
+  cursor: pointer;
+  transition: all .15s;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#detail-modal .dm-try-item:hover {
+  border-color: #4f8ef7;
+  background: rgba(79,142,247,.06);
+  color: var(--c-text);
+}
+#detail-modal .dm-try-item .dm-try-icon {
+  color: #4f8ef7;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+@media(max-width:640px) {
+  #detail-modal { width: 96vw; border-radius: 14px; max-height: 92vh; }
+  #detail-modal .dm-header,
+  #detail-modal .dm-meta,
+  #detail-modal .dm-desc,
+  #detail-modal .dm-try-section { padding-left: 20px; padding-right: 20px; }
+  #detail-modal .dm-header h2 { font-size: 1.1rem; }
+  #detail-modal .dm-desc { font-size: 13px; }
+}

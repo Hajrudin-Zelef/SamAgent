@@ -3,6 +3,7 @@
 
 function toggleTheme() {
   darkMode = !darkMode;
+  try { localStorage.setItem("sam_darkmode", darkMode ? "1" : "0"); } catch(e) {}
   document.body.classList.toggle("light", !darkMode);
   const cd = document.getElementById("config-dropdown");
   if (cd) cd.classList.toggle("dark", darkMode);

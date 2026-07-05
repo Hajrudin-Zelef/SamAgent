@@ -158,15 +158,7 @@ async function openCompetences() {
   hideInputBar(true);
 
   const area = document.getElementById('chat-area');
-  const res = await fetch('/competences');
-  const html = await res.text();
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  const styles = doc.head.querySelectorAll('style');
-  area.innerHTML = '';
-  styles.forEach(s => area.appendChild(s.cloneNode(true)));
-  const wrap = document.createElement('div');
-  wrap.innerHTML = doc.body.innerHTML;
-  area.appendChild(wrap);
+  area.innerHTML = '<iframe src="/competences" style="width:100%;height:100%;border:none;"></iframe>';
   injectBackButton(area);
 }
 

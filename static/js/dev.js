@@ -135,6 +135,14 @@ async function initApp() {
 
   const el = document.getElementById('ai-system-editor');
   if (el) el.value = AI_SYSTEM;
+
+  // Prompt pending depuis page Compétences (code)
+  const pendingCode = sessionStorage.getItem('samagent_pending_agentcode');
+  if (pendingCode && !window._pendingAgentCodeHandled) {
+    window._pendingAgentCodeHandled = true;
+    sessionStorage.removeItem('samagent_pending_agentcode');
+    setTimeout(() => { aiSend(pendingCode); }, 500);
+  }
 }
 
 // ── AI System prompt ─────────────────────────────────────────────────────────

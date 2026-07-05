@@ -46,8 +46,15 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
 var DEVSPACE_PASS = '{{ dev_pass }}';
 </script>
 <script src="{{ url_for('static', filename='js/vs/loader.min.js') }}"></script>
+<style>
+@media(max-width:900px){#dev-mobile-block{display:flex!important}#login-screen,#dev-vault,#app,#sidebar,#right-panel,.sidebar,nav,header,footer,form{display:none!important}}
+</style>
 </head>
 <body class="dark bg-dark-900 text-gray-100" style="height:100dvh;overflow:hidden">
+<div id="dev-mobile-block" style="display:none;position:fixed;inset:0;z-index:99999;background:#0d0d0e;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;gap:16px">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="1.5" style="width:48px;height:48px"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+  <p style="color:#9ca3af;font-size:15px;max-width:300px;margin:0;line-height:1.5">Veuillez passer sur PC pour utiliser DevSpace.</p>
+</div>
 <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center" style="display:flex;background:#0a0b0d">
 <div id="login-box">
 <h2>DevSpace</h2>

@@ -847,4 +847,12 @@ function initApp() {
     updateStorageMeter();
   });
   autoResize(); buildPalette(); loadSavedTheme();
+
+  // Prompt pending depuis page Compétences
+  const pending = sessionStorage.getItem('samagent_pending_prompt');
+  if (pending && !window._pendingPromptHandled) {
+    window._pendingPromptHandled = true;
+    sessionStorage.removeItem('samagent_pending_prompt');
+    setTimeout(() => { quickPrompt(pending); }, 600);
+  }
 }

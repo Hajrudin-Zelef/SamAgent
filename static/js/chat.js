@@ -93,6 +93,7 @@ async function sendMessage() {
       </div>
     </div>`;
   area.appendChild(aiDiv);
+  _userScrolledUp = false;
   scrollBottom();
 
   const provider = document.getElementById("provider-sel").value;
@@ -149,7 +150,7 @@ async function sendMessage() {
               b.innerHTML = renderMd(fullText);
               addCopyButtons(aiDiv);
               hlCode(aiDiv);
-              scrollBottom();
+              if (!_userScrolledUp) scrollBottom(true);
             }
           }
           if (obj._model) {
@@ -304,7 +305,8 @@ function scrollChatToBottom() {
   const area = document.getElementById("chat-area");
   if (area) area.scrollTo({top: area.scrollHeight, behavior: "smooth"});
 }
-// Scroll-to-bottom button visibility
+let _userScrolledUp = false;
+// Scroll-to-bottom button visibility + user scroll tracking
 function _initScrollBtn() {
   const area = document.getElementById("chat-area");
   const btn = document.getElementById("scroll-bottom-btn");
@@ -312,13 +314,12 @@ function _initScrollBtn() {
   const check = () => {
     const nearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 80;
     btn.classList.toggle("show", !nearBottom);
+    // Si l'utilisateur remonte → on arrête l'auto-scroll
+    if (!nearBottom && _userScrolledUp === false) _userScrolledUp = true;
+    // Si l'utilisateur redescend tout en bas → on reprend
+    if (nearBottom && _userScrolledUp === true) _userScrolledUp = false;
   };
   area.addEventListener("scroll", check, {passive: true});
-  // Also check after mutations (new messages), resize, and immediately
-  if (window.MutationObserver) {
-    new MutationObserver(check).observe(area, {childList: true, subtree: true});
-  }
-  window.addEventListener("resize", check);
   setTimeout(check, 100);
 }
 if (document.readyState === "loading") {

@@ -46,28 +46,16 @@ FRELLM_LIGHT = [
 ]
 
 FRELLM_MEDIUM = [
-    "openai/gpt-oss-20b",
-    "groq/compound-mini",
-    "openai/gpt-oss-safeguard-20b",
-    "qwen/qwen3-32b",
-    "groq/compound",
-    "openai/gpt-oss-120b",
     "llama-3.3-70b-versatile",
     "meta-llama/llama-4-scout-17b-16e-instruct",
     "meta/llama-3.3-70b-instruct",
     "meta/llama-3.1-70b-instruct",
-    "nvidia/nemotron-3-nano-30b-a3b",
-    "google/gemma-4-31b-it",
-    "minimaxai/minimax-m2.7",
 ]
 
 FRELLM_LARGE = [
     "qwen/qwen3-coder-480b-a35b-instruct",
-    "deepseek-ai/deepseek-v4-flash",
     "deepseek-ai/deepseek-v4-pro",
-    "mistralai/mistral-large-3-675b-instruct-2512",
     "moonshotai/kimi-k2.6",
-    "openrouter/owl-alpha",
     "z-ai/glm-5.1",
     "meta/llama-4-maverick-17b-128e-instruct",
     "nvidia/nemotron-3-super-120b-a12b",
@@ -376,7 +364,7 @@ def api_stream():
                                         pass
                 except Exception as e:
                     _log.error("Local API error: %s", e)
-                    yield "data: " + json.dumps({"error": "Erreur de connexion au modèle local"}) + "\n\n"
+                    yield "data: " + json.dumps({"error": f"Erreur connexion modèle local ({url}): {e}"}) + "\n\n"
             return
 
         api_key = _get_api_key(sid, provider)
