@@ -8,7 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/vendor/xterm.min.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/vendor/github-dark.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dev.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='js/vs/editor/editor.main.css') }}">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="{{ url_for('static', filename='js/vendor/highlight.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/vendor/marked.min.js') }}"></script>
@@ -175,7 +177,8 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
 <div class="dv-dd-item" onclick="loadQuota()">Actualiser quota</div>
 <div class="dv-dd-item" onclick="clearAi()">Effacer historique IA</div>
 <div class="dv-dd-sep"></div>
-<div class="dv-dd-item" onclick="toast('NevAgent DevSpace — Marexsoft')">À propos</div>
+<div class="dv-dd-item" onclick="dvDebugToggle()">🐞 Debug <span id="dv-debug-badge" style="display:none;background:#f87171;color:#fff;border-radius:10px;padding:0 6px;font-size:10px;margin-left:6px">0</span></div>
+	<div class="dv-dd-item" onclick="toast('NevAgent DevSpace — Marexsoft')">À propos</div>
 </div>
 </div>
 </div>
@@ -506,7 +509,7 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
 </div>
 <div class="flex items-center justify-between px-3 pb-2" style="font-size:10px;color:#4b5563">
 <div class="flex items-center gap-2">
-<select onchange="setMode(this.value)" class="bg-dark-700 border border-dark-border rounded px-1.5 py-0.5 text-gray-400 outline-none cursor-pointer transition hover:text-white" style="font-size:10px"><option value="auto">Auto</option><option value="flash">Flash</option><option value="moyen">Moyen</option><option value="raisonner">Raisonner</option><option value="coder">Coder</option></select>
+<select onchange="setMode(this.value)" class="bg-dark-700 border border-dark-border rounded px-1.5 py-0.5 text-gray-400 outline-none cursor-pointer transition hover:text-white" style="font-size:10px"><option value="auto">Auto</option><option value="flash">Flash</option><option value="moyen">Moyen</option><option value="raisonner">Raisonner</option><option value="coder">Coder</option><option value="marex">Marex</option></select>
 <select onchange="setLevel(this.value)" class="bg-dark-700 border border-dark-border rounded px-1.5 py-0.5 text-gray-400 outline-none cursor-pointer transition hover:text-white" style="font-size:10px"><option value="auto">Auto</option><option value="rapide">Rapide</option><option value="pro">Pro</option><option value="elite">Elite</option></select>
 </div>
 <span class="px-1.5 py-0.5 rounded text-brand cursor-pointer" style="font-size:10px;background:rgba(var(--cur-accent-rgb),.15)">⏎ Enter</span>
@@ -667,6 +670,10 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
               Connexion →
             </button>
 <div id="ssh-error" style="display:none;font-size:10px;color:#ef4444;text-align:center;padding:5px;background:rgba(239,68,68,.1);border-radius:6px"></div>
+<div id="ssh-recent-wrap" style="display:none;margin-top:14px">
+<div style="font-size:10px;color:#6b7280;margin-bottom:6px">SESSIONS RÉCENTES</div>
+<div id="ssh-recent-list" style="display:flex;flex-direction:column;gap:4px"></div>
+</div>
 </div>
 </div>
 <div id="ssh-terminal-area" style="display:none;flex:1;flex-direction:column;overflow:hidden;background:#000">
@@ -681,11 +688,11 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
             style="min-height:28px;max-height:80px;line-height:1.6;font-family:'Geist Mono',monospace"
             onkeydown="aiKeydown(event)"
             oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
-<button onclick="aiSend()" class="flex-shrink-0 p-1.5 rounded bg-brand text-white hover:bg-brand-light active:scale-[.96] transition"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
+<button id="ai-send-btn" onclick="aiSend()" class="flex-shrink-0 p-1.5 rounded bg-brand text-white hover:bg-brand-light active:scale-[.96] transition"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button>
 </div>
 <div class="flex items-center justify-between px-3 pb-2" style="font-size:10px;color:#4b5563">
 <div class="flex items-center gap-2">
-<select onchange="setMode(this.value)" class="bg-dark-700 border border-dark-border rounded px-1.5 py-0.5 text-gray-400 outline-none cursor-pointer transition hover:text-white" style="font-size:10px"><option value="auto">Auto</option><option value="flash">Flash</option><option value="moyen">Moyen</option><option value="raisonner">Raisonner</option><option value="coder">Coder</option></select>
+<select onchange="setMode(this.value)" class="bg-dark-700 border border-dark-border rounded px-1.5 py-0.5 text-gray-400 outline-none cursor-pointer transition hover:text-white" style="font-size:10px"><option value="auto">Auto</option><option value="flash">Flash</option><option value="moyen">Moyen</option><option value="raisonner">Raisonner</option><option value="coder">Coder</option><option value="marex">Marex</option></select>
 <select onchange="setLevel(this.value)" class="bg-dark-700 border border-dark-border rounded px-1.5 py-0.5 text-gray-400 outline-none cursor-pointer transition hover:text-white" style="font-size:10px"><option value="auto">Auto</option><option value="rapide">Rapide</option><option value="pro">Pro</option><option value="elite">Elite</option></select>
 </div>
 <div class="flex items-center gap-2">
@@ -703,6 +710,17 @@ var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
 var PROVIDERS_MODELS = {{ providers_json | tojson }};
 var SYSTEM_PROMPTS = {{ prompts_json | tojson }};
 </script>
+<div id="dv-debug-panel" style="display:none;position:fixed;bottom:16px;right:16px;width:420px;max-height:400px;background:var(--cur-bg1,#111113);border:1px solid var(--cur-border,#28282d);border-radius:10px;z-index:9999;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.6)">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--cur-bg2,#161618);border-bottom:1px solid var(--cur-border,#28282d)">
+    <span style="font-size:12px;font-weight:600;color:#e2e2e5;font-family:Geist Mono,monospace">🐞 Debug DevSpace</span>
+    <div style="display:flex;gap:6px">
+      <button onclick="dvDebugClear()" style="background:none;border:1px solid var(--cur-border,#28282d);color:#9a9aa0;font-size:10px;padding:2px 8px;border-radius:4px;cursor:pointer">Clear</button>
+      <button onclick="dvDebugToggle()" style="background:none;border:none;color:#9a9aa0;cursor:pointer;font-size:14px;line-height:1">✕</button>
+    </div>
+  </div>
+  <div id="dv-debug-list" style="max-height:340px;overflow-y:auto"></div>
+</div>
 <script src="{{ url_for('static', filename='js/dev.js') }}"></script>
+	<script src="{{ url_for('static', filename='js/dev-persist.js') }}"></script>
 </body>
 </html>

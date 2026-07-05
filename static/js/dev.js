@@ -1,6 +1,7 @@
 function setMode(v){}
 function setLevel(v){}
 const DEV_VAULT_PIN_KEY='samagent-devspace-pin';
+let aiHistory = [];
 function autoResize(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,160)+'px';}
 function escHtml(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 let _toastTimer;
@@ -60,14 +61,51 @@ function loadDevVaultHistory() {
 let currentView = 'editor';
 let termHistory = [], termHistIdx = -1;
 
-let AI_SYSTEM = `Tu es un expert DevOps, réseau, sécurité et développement full-stack.
-Tu as accès à un workspace privé persistant dans /app/web/nev (256 Mo max).
+const _MODES = [
+  { key: "auto",      alias: "Auto",      provider: "freellm" },
+  { key: "flash",     alias: "Flash",     provider: "groq" },
+  { key: "moyen",     alias: "Moyen",     provider: "openrouter" },
+  { key: "raisonner", alias: "Raisonner", provider: "deepseek" },
+  { key: "coder",     alias: "Coder",     provider: "local" },
+  { key: "marex",     alias: "Marex",     provider: "deepseek" },
+];
+let _currentMode = _MODES[0];
+let _currentEffort = "medium";
+function setMode(val) {
+  const found = _MODES.find(m => m.key === val);
+  if (found) { _currentMode = found; }
+  document.querySelectorAll('[onchange*="setMode"]').forEach(el => { if (el.value !== val) el.value = val; });
+}
+function setLevel(val) {
+  const map = { auto: "medium", rapide: "low", pro: "medium", elite: "high" };
+  _currentEffort = map[val] || "medium";
+  document.querySelectorAll('[onchange*="setLevel"]').forEach(el => { if (el.value !== val) el.value = val; });
+}
+
+let AI_SYSTEM = `Tu es un agent d'édition de fichiers. Réponds directement en émettant les blocs ci-dessous. Jamais de narration, jamais de JSON, jamais de description d'étapes.
+
+Créer/écraser un fichier :
+\`\`\`lang filepath:chemin/relatif
+contenu complet
+\`\`\`
+
+Patch ciblé :
+\`\`\`EDIT:chemin/relatif
+<<<<<<< OLD
+texte exact
+=======
+nouveau texte
+>>>>>>> NEW
+\`\`\`
+
+Supprimer : [FILE_DELETE]chemin[/FILE_DELETE]
+Renommer : [FILE_RENAME]ancien → nouveau[/FILE_RENAME]
+
 Règles :
-- Formate TOUJOURS tes corrections et documentations en Markdown (.md)
-- Supporte: CLI réseau, switches Cisco/Juniper, SSH, scripts shell/python, web
-- Sois concis, précis, professionnel
-- Si tu corriges du code, montre le diff ou le code corrigé complet en bloc de code
-- Si tu documentes, génère un fichier .md propre avec titre, description, usage`;
+- old_str doit être unique dans le fichier, sinon élargir le contexte
+- Jamais de contenu halluciné ou ajouté sans demande explicite
+- Une phrase de confirmation après le bloc, rien de plus`;
+
 
 async function initApp() {
   loadQuota();
@@ -77,11 +115,6 @@ async function initApp() {
   setInterval(loadQuota, 30000);
   setInterval(loadTree, 60000);
 
-  try {
-    const r = await fetch('/api/settings');
-    const d = await r.json();
-    if (d.system_prompt) { AI_SYSTEM = d.system_prompt; }
-  } catch(e) {}
   const el = document.getElementById('ai-system-editor');
   if (el) el.value = AI_SYSTEM;
 }
@@ -233,6 +266,7 @@ window._monacoLoaded = false;
 function loadMonacoIfNeeded() {
   if (window._monacoLoaded) return;
   window._monacoLoaded = true;
+  try { require.config({ baseUrl: '/static/js' }); } catch(e) {}
   require(['vs/editor/editor.main'], function() {
   monaco.editor.defineTheme('nev-dark', {
     base: 'vs-dark',
@@ -503,9 +537,9 @@ function syncAiCtx() {
 }
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
-function newEditorTab(name, ftype, cnt) {
+function newEditorTab(name, ftype, cnt, path) {
   const id = 'tab_' + Date.now();
-  editorTabs.push({ id, name: name||'nouveau.sh', ftype: ftype||'scripts', content: cnt||'', modified: false });
+  editorTabs.push({ id, name: name||'nouveau.sh', ftype: ftype||'scripts', content: cnt||'', modified: false, path: path||null });
   renderTabs();
   activateTab(id);
 }
@@ -717,9 +751,55 @@ async function clearWorkspace() {
   toast('🗑️ Workspace effacé');
 }
 
-function getWorkspaceCtx() {
-  if (!_workspaceContext) return '';
-  return '\n\n---\n' + _workspaceContext;
+function _fileBaseMatchesMsg(fname, msgLower) {
+  const base = fname.split('/').pop().replace(/\.[^.]+$/, '').toLowerCase();
+  return base.length >= 3 && msgLower.includes(base);
+}
+
+function getWorkspaceCtx(userMsg) {
+  if (!_workspaceFiles.length) return '';
+  const msgLower = (userMsg || '').toLowerCase();
+  const mentioned = _workspaceFiles.filter(f => _fileBaseMatchesMsg(f, msgLower));
+  if (!mentioned.length) {
+    return '\n\n---\nFichiers disponibles dans le workspace (contenu non inclus, demande le fichier par son nom si besoin) :\n' + _workspaceFiles.map(f=>'- '+f).join('\n');
+  }
+  let out = '';
+  mentioned.forEach(f => {
+    const escaped = f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp('### ' + escaped + '[^\n]*\n```[\s\S]*?```', 'g');
+    const m = _workspaceContext.match(re);
+    if (m) out += m.join('\n') + '\n';
+  });
+  return out ? '\n\n---\n' + out : '';
+}
+
+let _diffEditor = null;
+function showLiveDiff(oldContent, newContent, lang, onDone) {
+  const container = document.getElementById('monaco-container');
+  if (!container) { onDone(); return; }
+  container.style.position = 'relative';
+  let overlay = document.getElementById('monaco-diff-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'monaco-diff-overlay';
+    overlay.style.cssText = 'position:absolute;inset:0;z-index:50;background:var(--cur-bg);';
+    container.appendChild(overlay);
+  }
+  overlay.style.display = 'block';
+  overlay.innerHTML = '';
+  if (_diffEditor) { try { _diffEditor.dispose(); } catch(e) {} _diffEditor = null; }
+  _diffEditor = monaco.editor.createDiffEditor(overlay, {
+    theme: 'nev-dark', readOnly: true, renderSideBySide: false,
+    automaticLayout: true, minimap: { enabled: false }
+  });
+  const originalModel = monaco.editor.createModel(oldContent, lang);
+  const modifiedModel = monaco.editor.createModel(newContent, lang);
+  _diffEditor.setModel({ original: originalModel, modified: modifiedModel });
+  setTimeout(() => {
+    overlay.style.display = 'none';
+    if (_diffEditor) { try { _diffEditor.dispose(); } catch(e) {} _diffEditor = null; }
+    onDone();
+  }, 4000);
 }
 
 // ── VSCode Explorer Tree ──────────────────────────────────────────────────────
@@ -870,7 +950,7 @@ async function openFileByPath(fpath, fname) {
     const r = await fetch('/api/dev/file/' + encodeURIComponent(fpath));
     const d = await r.json();
     if (d.error) { toast('❌ ' + d.error, true); return; }
-    newEditorTab(fname, 'scripts', d.content || '');
+    newEditorTab(fname, 'scripts', d.content || '', fpath);
     setEditorLang(fname);
     syncAiCtx();
     setView('editor');
@@ -1101,6 +1181,7 @@ function sshTogglePanel() {
   } else {
     sshPanel.style.display = 'flex';
     sshPanel.style.flexDirection = 'column';
+    sshRenderRecent();
     aiMsgs.style.display   = 'none';
     if (footer) footer.style.display = 'none';
     if (btn) { btn.style.color = '#22c55e'; btn.title = 'Retour NevaCoder'; }
@@ -1203,9 +1284,7 @@ async function sshConnect() {
     sshInitTerm();
     sshSetStatus(true, user, host);
     if (document.getElementById('ssh-save').checked) {
-      sessionStorage.setItem('ssh-host', host);
-      sessionStorage.setItem('ssh-port', String(port));
-      sessionStorage.setItem('ssh-user', user);
+      sshSaveRecent(host, port, user);
     }
     if (_sshTerm) _sshTerm.focus();
     setTimeout(sshFitTerm, 150);
@@ -1261,13 +1340,46 @@ function sshWatchResize() {
 }
 
 function focusTtyd() {
-  const h = sessionStorage.getItem('ssh-host');
-  const p = sessionStorage.getItem('ssh-port');
-  const u = sessionStorage.getItem('ssh-user');
-  if (h) document.getElementById('ssh-host').value = h;
-  if (p) document.getElementById('ssh-port').value = p;
-  if (u) document.getElementById('ssh-user').value = u;
+  sshRenderRecent();
   setTimeout(() => document.getElementById('ssh-host').focus(), 100);
+}
+
+function sshGetRecent() {
+  try { return JSON.parse(localStorage.getItem('ssh-recent') || '[]'); }
+  catch(e) { return []; }
+}
+
+function sshSaveRecent(host, port, user) {
+  let list = sshGetRecent().filter(x => !(x.host === host && x.port === port && x.user === user));
+  list.unshift({host, port, user});
+  list = list.slice(0, 5);
+  localStorage.setItem('ssh-recent', JSON.stringify(list));
+}
+
+function sshRenderRecent() {
+  const wrap = document.getElementById('ssh-recent-wrap');
+  const list = document.getElementById('ssh-recent-list');
+  if (!wrap || !list) return;
+  const items = sshGetRecent();
+  if (!items.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = 'block';
+  list.innerHTML = items.map((x, i) => `
+    <button onclick="sshUseRecent(${i})"
+      style="display:flex;justify-content:space-between;align-items:center;background:#0a0a0a;border:1px solid #2a2d33;border-radius:6px;padding:6px 8px;font-size:11px;color:#e6edf3;cursor:pointer;font-family:Geist Mono,monospace;text-align:left"
+      onmouseover="this.style.borderColor='var(--color-brand)'" onmouseout="this.style.borderColor='#2a2d33'">
+      <span>${x.user}@${x.host}:${x.port}</span>
+      <span style="color:#6b7280">→</span>
+    </button>
+  `).join('');
+}
+
+function sshUseRecent(i) {
+  const x = sshGetRecent()[i];
+  if (!x) return;
+  document.getElementById('ssh-host').value = x.host;
+  document.getElementById('ssh-port').value = x.port;
+  document.getElementById('ssh-user').value = x.user;
+  document.getElementById('ssh-pass').focus();
 }
 function reloadTtyd() {}
 
@@ -1282,41 +1394,290 @@ function addAiMsg(role, html) {
   const div = document.createElement('div');
   if (role === 'user') {
     div.className = 'fade-up text-xs px-1 py-1 font-mono';
-    div.style.cssText='color:#006600';
-    div.innerHTML = '<span style="color:#008000">▶</span> ' + html;
+    div.style.cssText='color:#9a9aa0';
+    div.innerHTML = '<span style="color:#5a5a62">▶</span> ' + html;
   } else {
-    div.className = 'fade-up rounded-lg overflow-hidden text-xs';div.style.cssText='background:#020c02;border:1px solid #1a4d1a';
-    div.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 10px;background:#141619;border-bottom:1px solid #2a2d33">'
-      + '<span style="font-size:10px;color:#9ca3af;font-family:monospace">Terminal</span>'
-      + '<button style="font-size:10px;color:#6b7280;background:transparent;border:1px solid #353940;border-radius:4px;padding:1px 8px;cursor:pointer"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 3 19 12 5 21 5 3"/></svg></button>'
+    div.className = 'fade-up rounded-lg overflow-hidden text-xs';div.style.cssText='background:#141619;border:1px solid #2a2d33';
+    div.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 10px;background:#1c1f24;border-bottom:1px solid #2a2d33">'
+      + '<span style="font-size:10px;color:#9ca3af;font-family:monospace">NevaCoder</span>'
       + '</div>'
-      + '<div class="ai-msg-body md-body" style="padding:8px 10px;color:#008000;line-height:1.6;font-size:12px;font-family:Geist Mono,monospace">' + html + '</div>';
+      + '<div class="ai-msg-body md-body" style="padding:8px 10px;color:#e2e2e5;line-height:1.6;font-size:12px;font-family:Geist Mono,monospace">' + html + '</div>';
   }
   msgs.appendChild(div);
   msgs.scrollTop = msgs.scrollHeight;
   return role === 'user' ? div : div.querySelector('.ai-msg-body');
 }
 
-async function aiSend() {
-  const input = document.getElementById('ai-input');
-  const msg = input.value.trim();
-  if (!msg) return;
-  input.value = '';
-  const code = getCode();
-  addAiMsg('user', escHtml(msg));
-  saveDevVaultHistory();
-  const ctx = (code ? `\n\nCode actuel:\n\`\`\`\n${code.slice(0,2000)}\n\`\`\`` : '') + getWorkspaceCtx();
-  const thinkEl = addAiMsg('ai', '<span class="text-gray-500 animate-pulse">…</span>');
-  aiHistory.push({role:'user', content: msg + ctx});
+// ── Debug Panel ──────────────────────────────────────────
+let _debugLog = [];
+function dvDebug(level, msg, extra) {
+  const entry = {t: new Date().toLocaleTimeString('fr-FR'), level, msg, extra: extra||null};
+  _debugLog.push(entry);
+  if (_debugLog.length > 200) _debugLog.shift();
+  const fn = level === 'error' ? 'error' : level === 'warn' ? 'warn' : 'log';
+  console[fn]('[DevSpace]', msg, extra||'');
+  _renderDebugPanel();
+}
+
+function _renderDebugPanel() {
+  const el = document.getElementById('dv-debug-list');
+  if (!el) return;
+  el.innerHTML = _debugLog.slice().reverse().map(e => {
+    const col = e.level==='error' ? '#f87171' : e.level==='warn' ? '#f0c674' : '#6b7280';
+    const extraTxt = e.extra ? '<div style="color:#4b5563;font-size:10px;margin-top:2px;white-space:pre-wrap">' + escHtml(typeof e.extra==='string'?e.extra:JSON.stringify(e.extra)) + '</div>' : '';
+    return '<div style="padding:5px 8px;border-bottom:1px solid var(--cur-border);font-family:Geist Mono,monospace;font-size:11px">'
+      + '<span style="color:#3a3a3f">' + e.t + '</span> '
+      + '<span style="color:' + col + '">' + escHtml(e.msg) + '</span>'
+      + extraTxt + '</div>';
+  }).join('') || '<div style="padding:12px;color:#5a5a62;font-size:11px;font-family:Geist Mono,monospace">Aucun log</div>';
+  const badge = document.getElementById('dv-debug-badge');
+  const errCount = _debugLog.filter(e=>e.level==='error').length;
+  if (badge) { badge.textContent = errCount; badge.style.display = errCount ? 'inline-block' : 'none'; }
+}
+
+function dvDebugToggle() {
+  const p = document.getElementById('dv-debug-panel');
+  if (!p) return;
+  const open = p.style.display !== 'none';
+  p.style.display = open ? 'none' : 'block';
+  if (!open) _renderDebugPanel();
+}
+
+function dvDebugClear() {
+  _debugLog = [];
+  _renderDebugPanel();
+}
+
+window.addEventListener('error', e => {
+  dvDebug('error', 'JS uncaught: ' + e.message, (e.filename||'') + ':' + (e.lineno||''));
+});
+window.addEventListener('unhandledrejection', e => {
+  const r = e.reason;
+  let msg = String(r || 'inconnu');
+  if (r && r.message) msg = r.message;
+  else if (r && r.target && r.target.status) msg = 'HTTP ' + r.target.status + ' ' + r.target.url;
+  dvDebug('error', 'Promise: ' + msg.slice(0, 300), null);
+});
+
+function addAiActionBar(container, fullTextGetter, retryFn) {
+  if (!container) return;
+  const bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;align-items:center;gap:12px;padding:5px 10px;border-top:1px solid #2a2d33;font-size:11px;color:#6b7280';
+  bar.innerHTML =
+    '<button class="ai-act-copy" title="Copier" style="background:none;border:none;color:#6b7280;cursor:pointer;display:flex"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>'
+  + '<button class="ai-act-like" title="J\'aime" style="background:none;border:none;color:#6b7280;cursor:pointer;display:flex"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M14 9V5a3 3 0 00-3-3l-4 9v11h11.28a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3zM7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3"/></svg></button>'
+  + '<button class="ai-act-dislike" title="Je n\'aime pas" style="background:none;border:none;color:#6b7280;cursor:pointer;display:flex"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M10 15v4a3 3 0 003 3l4-9V2H5.72a2 2 0 00-2 1.7l-1.38 9a2 2 0 002 2.3zM17 2h3a2 2 0 012 2v7a2 2 0 01-2 2h-3"/></svg></button>'
+  + '<button class="ai-act-retry" title="Réessayer" style="background:none;border:none;color:#6b7280;cursor:pointer;display:flex"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg></button>';
+  bar.querySelector('.ai-act-copy').onclick = () => {
+    navigator.clipboard.writeText(fullTextGetter()).then(()=>toast('📋 Copié'));
+  };
+  bar.querySelector('.ai-act-like').onclick = (e) => {
+    e.currentTarget.style.color = '#4ade80';
+    bar.querySelector('.ai-act-dislike').style.color = '#6b7280';
+  };
+  bar.querySelector('.ai-act-dislike').onclick = (e) => {
+    e.currentTarget.style.color = '#f87171';
+    bar.querySelector('.ai-act-like').style.color = '#6b7280';
+  };
+  bar.querySelector('.ai-act-retry').onclick = () => retryFn();
+  container.appendChild(bar);
+}
+
+async function _readWorkspaceFile(relPath) {
   try {
-    const r = await fetch('/api/chat', {
+    const r = await fetch('/api/dev/file/' + encodeURIComponent(relPath));
+    const d = await r.json();
+    return d.error ? null : (d.content || '');
+  } catch(e) { return null; }
+}
+
+async function _writeWorkspaceFile(relPath, content) {
+  try {
+    const r = await fetch('/api/dev/file/' + encodeURIComponent(relPath), {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({content})
+    });
+    return await r.json();
+  } catch(e) { return {error: String(e)}; }
+}
+
+function _applyLiveDiffIfActive(relPath, oldContent, newContent) {
+  const activeTab = editorTabs.find(t => t.id === activeTabId);
+  if (!activeTab || activeTab.path !== relPath) return;
+  showLiveDiff(oldContent, newContent, getLangFromName(activeTab.name), () => {
+    setCode(newContent);
+    activeTab.content = newContent;
+    clearModified();
+  });
+}
+
+async function applyAiFileEdits(text, container) {
+  const applied = [];
+  const errors = [];
+
+  // 1) Blocs EDIT (patch chirurgical)
+  const editRe = /\`\`\`EDIT:([^\n\`]+)\n<<<<<<< OLD\n([\s\S]*?)\n=======\n([\s\S]*?)\n>>>>>>> NEW\n\`\`\`/g;
+  let m;
+  while ((m = editRe.exec(text)) !== null) {
+    const relPath = m[1].trim();
+    const oldSnippet = m[2];
+    const newSnippet = m[3];
+    if (!relPath) continue;
+    let resolvedPath = relPath;
+    if (!_workspaceFiles.includes(resolvedPath)) {
+      const matches = _workspaceFiles.filter(f => f === relPath || f.endsWith('/' + relPath));
+      if (matches.length === 1) {
+        resolvedPath = matches[0];
+      } else {
+        errors.push(relPath + (matches.length > 1
+          ? ': ambigu, plusieurs fichiers correspondent (' + matches.join(', ') + '), précise le chemin complet'
+          : ': chemin inconnu du workspace, EDIT refusé'));
+        dvDebug('warn', 'EDIT refusé: chemin', relPath);
+        continue;
+      }
+    }
+    const currentContent = await _readWorkspaceFile(resolvedPath);
+    if (currentContent === null) {
+      errors.push(resolvedPath + ': lecture impossible'); dvDebug('error', 'Lecture fichier impossible', resolvedPath);
+      continue;
+    }
+    const occurrences = currentContent.split(oldSnippet).length - 1;
+    if (occurrences !== 1) {
+      errors.push(resolvedPath + ': OLD trouvé ' + occurrences + ' fois (attendu 1), EDIT refusé'); dvDebug('warn', 'EDIT refusé: OLD non-unique', resolvedPath);
+      continue;
+    }
+    const newContent = currentContent.replace(oldSnippet, newSnippet);
+    const d = await _writeWorkspaceFile(resolvedPath, newContent);
+    if (d.ok) {
+      applied.push(resolvedPath);
+      _applyLiveDiffIfActive(resolvedPath, currentContent, newContent);
+    } else {
+      errors.push(resolvedPath + ': échec écriture — ' + (d.error||'inconnu')); dvDebug('error', 'Échec écriture EDIT ' + resolvedPath, d.error);
+    }
+  }
+
+  // 2) Blocs FILE (création complète)
+  const fileRe = /\`\`\`FILE:([^\n\`]+)\n([\s\S]*?)\`\`\`/g;
+  while ((m = fileRe.exec(text)) !== null) {
+    const relPath = m[1].trim();
+    const content = m[2];
+    if (!relPath) continue;
+    const oldContent = await _readWorkspaceFile(relPath);
+    const d = await _writeWorkspaceFile(relPath, content);
+    if (d.ok) {
+      applied.push(relPath);
+      if (oldContent !== null) _applyLiveDiffIfActive(relPath, oldContent, content);
+    } else {
+      errors.push(relPath + ': échec écriture — ' + (d.error||'inconnu')); dvDebug('error', 'Échec écriture FILE ' + relPath, d.error);
+    }
+  }
+
+  if (errors.length && container) {
+    const errBadge = document.createElement('div');
+    errBadge.style.cssText = 'padding:5px 10px;border-top:1px solid #2a2d33;font-size:11px;color:#f87171;font-family:monospace;white-space:pre-wrap';
+    errBadge.textContent = '⚠ ' + errors.join('\n⚠ ');
+    container.appendChild(errBadge);
+  }
+
+  if (applied.length) {
+    await loadTree();
+    await loadWorkspaceContext();
+    loadQuota();
+    if (container) {
+      const badge = document.createElement('div');
+      badge.style.cssText = 'display:flex;align-items:center;gap:6px;padding:5px 10px;border-top:1px solid #2a2d33;font-size:11px;color:#4ade80;font-family:monospace';
+      badge.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#4ade80;display:inline-block"></span> Fichier(s) modifié(s): ' + applied.map(escHtml).join(', ');
+      container.appendChild(badge);
+    }
+    toast('✅ ' + applied.length + ' fichier(s) modifié(s)');
+
+    // 3) Vérif lint post-édition (1 seul fichier à la fois, best-effort)
+    for (const relPath of applied) {
+      const ext = relPath.split('.').pop().toLowerCase();
+      const langMap = {py:'py', js:'js', ts:'js', sh:'sh', bash:'sh'};
+      const lintLang = langMap[ext];
+      if (!lintLang) continue;
+      const finalContent = await _readWorkspaceFile(relPath);
+      if (finalContent === null) continue;
+      try {
+        const lr = await fetch('/api/lint', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({code: finalContent, lang: lintLang})
+        });
+        const ld = await lr.json();
+        const severe = (ld.markers||[]).filter(mk => mk.severity === 8);
+        if (severe.length && container) {
+          const warnBadge = document.createElement('div');
+          warnBadge.style.cssText = 'padding:5px 10px;border-top:1px solid #2a2d33;font-size:11px;color:#f0c674;font-family:monospace';
+          warnBadge.textContent = '⚠ Lint post-édition sur ' + relPath + ': ' + severe.length + ' erreur(s) — ' + severe.map(s=>'L'+s.line+':'+s.message).join(' | ');
+          container.appendChild(warnBadge);
+        }
+      } catch(e) {}
+    }
+  }
+  return applied;
+}
+
+let _aiAbortController = null;
+let _lastUserMsg = '';
+
+function _setSendUiState(sending) {
+  const btn = document.getElementById('ai-send-btn') || document.querySelector('#nev-footer button[onclick="aiSend()"]');
+  if (!btn) return;
+  if (sending) {
+    if (!btn.dataset.orig) btn.dataset.orig = btn.innerHTML;
+    btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+    btn.setAttribute('onclick', 'aiStop()');
+  } else {
+    if (btn.dataset.orig) btn.innerHTML = btn.dataset.orig;
+    btn.setAttribute('onclick', 'aiSend()');
+  }
+}
+
+function aiStop() {
+  if (_aiAbortController) _aiAbortController.abort();
+}
+
+async function aiSend(retryMsg) {
+  const input = document.getElementById('ai-input');
+  const msg = (typeof retryMsg === 'string') ? retryMsg : input.value.trim();
+  if (!msg) return;
+  if (typeof retryMsg !== 'string') input.value = '';
+  _lastUserMsg = msg;
+  if (typeof retryMsg !== 'string') addAiMsg('user', escHtml(msg));
+  saveDevVaultHistory();
+  const messages = [{role:"system", content: "Tu es un assistant AI serviable et concis. Réponds en français."}, {role:"user", content: msg}];
+  const _THINK_PHRASES = [
+    "Discombobulating", "Lollygagging", "Recalibrating", "Gibberishing",
+    "Bamboozling", "Frankensteining", "Noodling", "Boondoggling",
+    "Flibbertigibbeting", "Codswalloping", "Malarkeying", "Widdershining",
+    "Kerfuffling", "Gubbinsing", "Jiggery-pokering", "Flummoxing",
+    "Brouhahaing", "Canoodling", "Discombulating", "Skedaddling",
+    "Tarnationing", "Dillydallying", "Spatchcocking", "Catawampussing",
+    "Snollygostering", "Gobbledegooking", "Absquatulating", "Fiddlesticksing"
+  ];
+  const thinkEl = addAiMsg('ai', '<div class="ai-thinking"><span class="ai-think-dot"></span><span class="ai-think-text">' + _THINK_PHRASES[Math.floor(Math.random() * _THINK_PHRASES.length)] + '… <span class="ai-think-time">0s</span></span></div>');
+  const _thinkStart = Date.now();
+  const _thinkTimer = setInterval(() => {
+    const s = Math.floor((Date.now() - _thinkStart) / 1000);
+    const el = thinkEl && thinkEl.querySelector('.ai-think-time');
+    if (el) el.textContent = s + 's';
+  }, 500);
+  _aiAbortController = new AbortController();
+  _setSendUiState(true);
+  let full = '';
+  try {
+    const isMarex = _currentMode.key === 'marex';
+    const r = await fetch(isMarex ? '/api/dev/marex' : '/api/dev/chat', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ message: msg + ctx, no_memory: true })
+      body: isMarex
+        ? JSON.stringify({messages})
+        : JSON.stringify({messages, provider: _currentMode.provider}),
+      signal: _aiAbortController.signal
     });
     if (!r.ok) { thinkEl.innerHTML = '<span class="text-red-400">Erreur ' + r.status + '</span>'; return; }
     const reader = r.body.getReader();
     const decoder = new TextDecoder();
-    let full = '';
     let buf = '';
     while (true) {
       const {done, value} = await reader.read();
@@ -1324,31 +1685,63 @@ async function aiSend() {
       buf += decoder.decode(value, {stream: true});
       const lines = buf.split('\n');
       buf = lines.pop();
-      let evtType = '';
       for (const line of lines) {
-        if (line.startsWith('event: ')) { evtType = line.slice(7).trim(); continue; }
-        if (line.startsWith('data: ')) {
-          if (evtType === 'token') {
-            try {
-              const tok = JSON.parse(line.slice(6));
-              if (typeof tok === 'string') { full += tok; thinkEl.innerHTML = marked.parse(full); }
-            } catch(e) {}
+        if (!line.startsWith('data: ')) continue;
+        const d = line.slice(6).trim();
+        if (d === '[DONE]') break;
+        try {
+          const obj = JSON.parse(d);
+          if (obj.error) { thinkEl.innerHTML = '<span class="text-red-400">' + escHtml(obj.error) + '</span>'; full = '__error__'; break; }
+          if (obj.content) { clearInterval(_thinkTimer); full += obj.content; thinkEl.innerHTML = marked.parse(full); }
+          // File operations (temps réel)
+          if (obj.type === 'file_created' || obj.type === 'file_edited') {
+            loadTree();
+            const tab = editorTabs.find(t => t.path === obj.path);
+            if (tab && tab.id === activeTabId) {
+              fetch('/api/dev/file/' + encodeURIComponent(obj.path)).then(r=>r.json()).then(d=>{if(d.content){setCode(d.content);tab.content=d.content;}}).catch(()=>{});
+            }
+            toast('📝 ' + obj.path, 'success');
           }
-          evtType = '';
-        }
+          if (obj.type === 'file_deleted') {
+            loadTree();
+            const idx = editorTabs.findIndex(t => t.path === obj.path);
+            if (idx >= 0) closeTab(editorTabs[idx].id);
+            toast('🗑️ ' + obj.path, 'info');
+          }
+          if (obj.type === 'file_renamed') {
+            loadTree();
+            toast('📎 ' + (obj.src||'') + ' → ' + obj.path, 'success');
+          }
+          // Tool calling events (ReAct Loop)
+          if (obj.type === 'tool_start') {
+            const icon = obj.tool === 'read_file' ? '🔍' : obj.tool === 'apply_patch' ? '✏️' : obj.tool === 'create_file' ? '📄' : obj.tool === 'delete_file' ? '🗑️' : '🔧';
+            toast(icon + ' ' + obj.tool + (obj.path ? ' ' + obj.path : ''), 'info');
+          }
+          if (obj.type === 'tool_result') {
+            // Silently handled, but could show an indicator
+          }
+        } catch(e) {}
+        if (full === '__error__') break;
       }
+      if (full === '__error__') break;
     }
+    if (full === '__error__') { return; }
     if (!full) full = '…';
-    aiHistory.push({role:'assistant', content: full});
     thinkEl.innerHTML = marked.parse(full);
     thinkEl.querySelectorAll('pre code').forEach(b => hljs.highlightElement(b));
-    const status = document.createElement('div');
-    status.style.cssText = 'display:flex;align-items:center;gap:5px;padding:5px 10px;border-top:1px solid #1c1f24;font-size:10px;color:#4ade80;font-family:monospace';
-    status.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#4ade80;display:inline-block"></span> Command executed';
-    thinkEl.parentElement && thinkEl.parentElement.appendChild(status);
+    addAiActionBar(thinkEl.parentElement, () => full, () => aiSend(_lastUserMsg));
     saveDevVaultHistory();
   } catch(e) {
-    thinkEl.innerHTML = '<span class="text-red-400">Erreur IA</span>';
+    if (e.name === 'AbortError') {
+      if (!full) full = '(arrêté)';
+      thinkEl.innerHTML = marked.parse(full);
+      addAiActionBar(thinkEl.parentElement, () => full, () => aiSend(_lastUserMsg));
+    } else {
+      thinkEl.innerHTML = '<span class="text-red-400">Erreur IA</span>';
+    }
+  } finally {
+    _setSendUiState(false);
+    _aiAbortController = null;
   }
 }
 

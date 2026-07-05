@@ -2,16 +2,20 @@
 # Créé par Kouassi Marius
 
 import os, json, time, shutil, threading, subprocess, tempfile
+import re as _re
 import pty, select, termios, fcntl
+import hashlib, random
 from datetime import datetime
 from pathlib import Path
 
 import paramiko
 from flask_sock import Sock
 
-from flask import Blueprint, request, jsonify, session as flask_session
+from flask import Blueprint, request, jsonify, session as flask_session, Response
 
 from core.config import DEV_BASE, DEV_QUOTA, DEV_TYPES, DEV_MAX_FILE, DEV_ALLOWED, get_sess, set_sess, get_dev_state, set_dev_state, set_ssh_creds, get_ssh_creds, del_ssh_creds
+import uuid
+from typing import Optional, Dict, List, Callable
 
 dev_bp = Blueprint("dev", __name__)
 sock = Sock()
@@ -108,6 +112,147 @@ def _dev_used(uid):
 
 def _check_path(target, base):
     return str(target.resolve()).startswith(str(base.resolve()))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# CODED ERRORS & FILEGUARD — sécurité renforcée (Claude Code / Cursor level)
+# ══════════════════════════════════════════════════════════════════════════════
+
+class CodedError(Exception):
+    """Exception with typed error code."""
+    def __init__(self, code: str, message: str):
+        self.code = code
+        self.message = message
+        super().__init__(f'[{code}] {message}')
+
+class _ErrorCodesMeta(type):
+    """Metaclass: ErrorCodes['X'], ErrorCodes.X, ErrorCodes.get('X') marchent tous."""
+    def __getitem__(cls, key):
+        return getattr(cls, key)
+    def get(cls, key, default=None):
+        return getattr(cls, key, default)
+
+
+class ErrorCodes(metaclass=_ErrorCodesMeta):
+    PATH_FORBIDDEN = 'PATH_FORBIDDEN'
+    AMBIGUOUS_MATCH = 'AMBIGUOUS_MATCH'
+    NOT_FOUND = 'NOT_FOUND'
+    CONFLICT = 'CONFLICT'
+    VALIDATION_FAILED = 'VALIDATION_FAILED'
+    PERMISSION_DENIED = 'PERMISSION_DENIED'
+    ALREADY_EXISTS = 'ALREADY_EXISTS'
+    IO_ERROR = 'IO_ERROR'
+    BINARY_CONTENT = 'BINARY_CONTENT'
+    UNDO_EMPTY = 'UNDO_EMPTY'
+    QUOTA_EXCEEDED = 'QUOTA_EXCEEDED'
+    UNKNOWN = 'UNKNOWN'
+
+FILE_GUARD_CONFIG = {
+    'allowed_dirs': None,
+    'allowed_exts': None,
+}
+
+def _is_within_workspace(target, base):
+    """Vérifie que target est strictement contenu dans base.
+    Utilise os.path.commonpath (pas startswith qui avait un bug:
+    /foo/bar semblait contenu dans /foo/ba)."""
+    try:
+        t = os.path.abspath(str(target))
+        b = os.path.abspath(str(base))
+        return os.path.commonpath([t, b]) == b
+    except (ValueError, OSError):
+        return False
+
+
+def _check_symlink_escape(target, base):
+    """Vérifie qu'aucun composant du chemin (de base → target) n'est un symlink
+    qui s'échappe du workspace. Retourne True si OK, False si violation."""
+    try:
+        base_resolved = base.resolve(strict=False)
+        rel = target.relative_to(base) if target != base else Path(".")
+        current = base
+        for part in rel.parts:
+            if part == ".":
+                continue
+            current = current / part
+            if current.is_symlink():
+                try:
+                    real = current.resolve(strict=False)
+                    if not _is_within_workspace(real, base_resolved):
+                        return False
+                except (OSError, RuntimeError):
+                    return False
+        return True
+    except (ValueError, OSError, RuntimeError):
+        return False
+
+
+def _resolve_path(uid: str, rel_path: str):
+    """Resolution sécurisée avec path-traversal, symlink et allowlist guards.
+
+    Sécurité (Claude Code / Cursor level):
+    - Rejette les chemins absolus AVANT tout stripping (bug fix: lstrip('/') contournait isabs)
+    - Rejette le path traversal après normalisation (utilise commonpath, pas startswith)
+    - Vérifie TOUS les composants symlink (pas seulement la cible)
+    - Allowlist configurable des dossiers et extensions
+    """
+    base = _workspace_dir(uid).resolve(strict=False)
+
+    # Strip whitespace mais NE PAS lstrip("/") — sinon /etc/passwd devient etc/passwd
+    # et contourne le check os.path.isabs() (bug de sécurité critique)
+    raw_input = (rel_path or '').strip()
+
+    # 1) Rejeter les chemins absolus (AVANT tout stripping)
+    if os.path.isabs(raw_input):
+        raise CodedError(ErrorCodes['PATH_FORBIDDEN'], 'Chemins absolus interdits')
+
+    # Détecter les chemins Windows (C:\, C:/)
+    if len(raw_input) >= 2 and raw_input[1] == ':' and raw_input[0].isalpha():
+        raise CodedError(ErrorCodes['PATH_FORBIDDEN'], 'Chemins absolus interdits')
+
+    # Normaliser les séparateurs
+    rel_clean = raw_input.replace('\\', '/').lstrip('/')
+
+    # 2) Rejeter le path traversal après normalisation
+    normalized = os.path.normpath(rel_clean).replace('\\', '/')
+    if normalized.startswith('..') or os.path.isabs(normalized):
+        raise CodedError(ErrorCodes['PATH_FORBIDDEN'], 'Path traversal détecté')
+    parts = [p for p in normalized.split('/') if p not in ('', '.')]
+    if '..' in parts:
+        raise CodedError(ErrorCodes['PATH_FORBIDDEN'], 'Path traversal détecté')
+
+    # 3) Construire le target et vérifier le containment
+    target = (base / Path(*parts)).resolve(strict=False) if parts else base
+    if not _is_within_workspace(target, base):
+        raise CodedError(ErrorCodes['PATH_FORBIDDEN'], 'Path traversal détecté')
+
+    # 4) Vérifier les symlinks sur TOUS les composants
+    if not _check_symlink_escape(target, base):
+        raise CodedError(ErrorCodes['PATH_FORBIDDEN'], 'Symlink hors du workspace')
+
+    # 5) Allowlist des dossiers
+    cfg_dirs = FILE_GUARD_CONFIG.get('allowed_dirs')
+    if cfg_dirs:
+        try:
+            rel = str(target.relative_to(base))
+        except ValueError:
+            raise CodedError(ErrorCodes['PATH_FORBIDDEN'], 'Chemin hors du workspace')
+        in_allowed = any(
+            rel == d or rel.startswith(d + os.sep) or rel.startswith(d + '/')
+            for d in cfg_dirs
+        )
+        if not in_allowed:
+            raise CodedError(ErrorCodes['PATH_FORBIDDEN'], 'Dossier non autorisé')
+
+    # 6) Allowlist des extensions (uniquement si extension présente)
+    cfg_exts = FILE_GUARD_CONFIG.get('allowed_exts')
+    if cfg_exts:
+        ext = target.suffix.lower()
+        # Autoriser les fichiers sans extension (Makefile, Dockerfile, etc.)
+        if ext and ext not in cfg_exts:
+            raise CodedError(ErrorCodes['PATH_FORBIDDEN'], f'Extension non autorisée: {ext}')
+
+    return target
 
 # ── File CRUD ───────────────────────────────────────────
 
@@ -477,14 +622,6 @@ def dev_terminal_stop():
         try: os.close(proc_info["master"])
         except: pass
     return jsonify({"ok": True})
-    with _process_lock:
-        proc = _processes.pop(uid, None)
-    if proc:
-        try: os.kill(proc["proc"].pid, 9)
-        except: pass
-        try: os.close(proc["master"])
-        except: pass
-    return jsonify({"ok": True})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -499,14 +636,11 @@ def _workspace_dir(uid):
     return d
 
 def _safe_workspace_path(uid, rel_path):
-    """Résout un chemin relatif dans le workspace de l'utilisateur, en bloquant
-    toute tentative de sortie du dossier (../, chemins absolus, etc.)."""
-    base = _workspace_dir(uid).resolve()
-    rel_path = (rel_path or "").strip().lstrip("/")
-    target = (base / rel_path).resolve()
-    if not _check_path(target, base):
+    """Résolution sécurisée — retourne None si le chemin est invalide."""
+    try:
+        return _resolve_path(uid, rel_path)
+    except CodedError:
         return None
-    return target
 
 
 @dev_bp.route("/api/dev/tree", methods=["GET"])
@@ -958,14 +1092,1632 @@ def dev_search():
     return jsonify({"results": results, "total": total, "truncated": truncated})
 
 
-@dev_bp.route("/api/dev/chat", methods=["POST"])
-def dev_chat():
+# ══════════════════════════════════════════════════════════════════════════════
+# FILE OPERATION HELPERS (AI temps réel) — Claude Code / Cursor level
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# Cette section est le coeur du système d'édition IA. Elle contient:
+# 1. Regex de parsing des blocs file ops dans la réponse IA
+# 2. Helpers sécurisés: hash, binary detection, atomic write, validation
+# 3. Undo stack (Redis + fallback mémoire)
+# 4. _execute_file_ops: exécute les ops dans l'ordre du document (pas l'ordre regex)
+# 5. PatchEngine: singleton par uid avec concurrence optimiste + file locking
+# 6. Watcher: détection des changements externes (watchdog ou polling)
+# 7. Routes API: /api/dev/edit/* + /api/dev/chat (streaming IA avec file ops)
+#
+# Codes d'erreur: PATH_FORBIDDEN, AMBIGUOUS_MATCH, NOT_FOUND, CONFLICT,
+#                 VALIDATION_FAILED, PERMISSION_DENIED, ALREADY_EXISTS,
+#                 IO_ERROR, BINARY_CONTENT, UNDO_EMPTY, QUOTA_EXCEEDED, UNKNOWN
+
+import fcntl as _fcntl_mod
+
+# ── Configuration ────────────────────────────────────────────
+
+_UNDO_MAX = 50            # max undo entries per uid
+_UNDO_TTL = 86400         # 24h
+_LOCK_TIMEOUT = 5.0       # seconds to acquire file lock
+_LOCK_POLL = 0.05         # poll interval for lock
+_ATOMIC_RETRIES = 3       # retries on EBUSY/EPERM
+_ATOMIC_BACKOFF = 0.05    # base backoff
+_CHUNK_SIZE = 65536       # 64 KB chunks for hashing/streaming
+_MAX_UNDO_FILE_SIZE = 5 * 1024 * 1024  # 5 MB — skip undo for larger files
+
+# Regex pour parser les blocs file ops dans la réponse IA
+_RE_FILEBLOCK = _re.compile(
+    r'```(\w+)\s+filepath:([^\n]+?)\s*\n(.*?)```',
+    _re.DOTALL
+)
+_RE_FILEDEL = _re.compile(
+    r'\[FILE_DELETE\](.*?)\[/FILE_DELETE\]',
+    _re.DOTALL
+)
+_RE_EDITBLOCK = _re.compile(
+    r'```EDIT:([^\n`]+)\n<<<<<<< OLD\n([\s\S]*?)\n=======\n([\s\S]*?)\n>>>>>>> NEW\n```',
+    _re.DOTALL
+)
+_RE_FILEBLOCK_OLD = _re.compile(
+    r'```FILE:([^\n`]+)\n([\s\S]*?)```',
+    _re.DOTALL
+)
+_RE_RENAMEBLOCK = _re.compile(
+    r'\[FILE_RENAME\]([^\n]+?)\s*→\s*([^\n]+?)\[/FILE_RENAME\]',
+    _re.DOTALL
+)
+_WORKSPACE_TMP = ".tmp-"
+
+
+# ── Hash + Binary Detection ─────────────────────────────────
+
+def _sha256_file(target):
+    """SHA256 hex d'un fichier (streaming, None si inexistant)."""
+    try:
+        h = hashlib.sha256()
+        with open(target, "rb") as f:
+            for chunk in iter(lambda: f.read(_CHUNK_SIZE), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except (FileNotFoundError, OSError):
+        return None
+
+
+def _sha256_content(content):
+    """SHA256 hex d'une string (encodée UTF-8 pour cohérence du hash)."""
+    if isinstance(content, str):
+        return hashlib.sha256(content.encode("utf-8")).hexdigest()
+    return hashlib.sha256(content).hexdigest()
+
+
+def _is_binary(content):
+    """Détecte si le contenu est binaire (présence de byte nul dans les 8KB)."""
+    if isinstance(content, str):
+        content = content.encode("utf-8", errors="replace")
+    if not content:
+        return False
+    return b'\x00' in content[:8192]
+
+
+def _detect_encoding(raw):
+    """Détecte l'encodage et les fins de ligne.
+    Returns: (encoding, has_bom, line_ending)
+    """
+    if not raw:
+        return "utf-8", False, os.linesep
+    # BOM detection
+    has_bom = False
+    if raw.startswith(b'\xef\xbb\xbf'):
+        encoding = "utf-8-sig"
+        has_bom = True
+    elif raw.startswith(b'\xff\xfe') or raw.startswith(b'\xfe\xff'):
+        encoding = "utf-16"
+        has_bom = True
+    else:
+        try:
+            raw.decode("utf-8")
+            encoding = "utf-8"
+        except UnicodeDecodeError:
+            encoding = "latin-1"  # always succeeds
+    # Line ending detection
+    try:
+        decoded = raw.decode(encoding, errors="replace")
+    except Exception:
+        decoded = raw.decode("latin-1", errors="replace")
+    if '\r\n' in decoded:
+        line_ending = '\r\n'
+    elif '\r' in decoded:
+        line_ending = '\r'
+    else:
+        line_ending = '\n'
+    return encoding, has_bom, line_ending
+
+
+# ── Validation ──────────────────────────────────────────────
+
+def _validate_content(target, content):
+    """Validation syntaxique post-écriture (avant rename final).
+    Returns: (ok, error_message)
+    """
+    ext = target.suffix.lower()
+    if ext == ".json":
+        try:
+            json.loads(content)
+        except json.JSONDecodeError as e:
+            return False, f"JSON invalide: {e.msg} (ligne {e.lineno})"
+    elif ext == ".py":
+        try:
+            compile(content, str(target), "exec")
+        except SyntaxError as e:
+            return False, f"Syntaxe Python: {e.msg} (ligne {e.lineno})"
+    elif ext in (".yaml", ".yml"):
+        try:
+            import yaml
+            yaml.safe_load(content)
+        except ImportError:
+            pass  # PyYAML pas installé — skip
+        except Exception as e:
+            return False, f"YAML invalide: {e}"
+    elif ext in (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"):
+        # Validation JS via node --check (si Node.js installé)
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".js", delete=False, mode="w",
+                                             encoding="utf-8") as f:
+                f.write(content)
+                fpath = f.name
+            try:
+                result = subprocess.run(
+                    ["node", "--check", fpath],
+                    capture_output=True, text=True, timeout=10,
+                )
+                if result.returncode != 0:
+                    return False, f"JS/TS invalide: {result.stderr.strip()}"
+            finally:
+                try:
+                    os.unlink(fpath)
+                except OSError:
+                    pass
+        except FileNotFoundError:
+            pass  # node pas installé — skip validation
+        except subprocess.TimeoutExpired:
+            return False, "Validation JS/TS timeout"
+        except Exception as e:
+            return False, f"Validation JS/TS échouée: {e}"
+    return True, None
+
+
+# ── Atomic Write ─────────────────────────────────────────────
+
+def _atomic_write(target, content, encoding="utf-8", line_ending=None,
+                   preserve_mode=True, validate=True,
+                   retries=_ATOMIC_RETRIES, backoff=_ATOMIC_BACKOFF):
+    """Écriture atomique crash-safe.
+
+    1. Valide le contenu AVANT d'écrire (économise les I/O si invalide)
+    2. Écrit dans .tmp-<uuid> sur le même filesystem
+    3. Préserve les permissions du fichier original
+    4. os.replace() atomique (POSIX) vers la cible
+    5. Retry avec backoff exponentiel sur EBUSY/EPERM
+
+    Returns: (ok, error_code, error_message)
+    """
+    tmp = None
+    original_mode = None
+    try:
+        # 1) Validation AVANT écriture
+        if validate:
+            ok, vmsg = _validate_content(target, content)
+            if not ok:
+                return False, ErrorCodes['VALIDATION_FAILED'], vmsg
+
+        # 2) Préserver les permissions originales
+        if preserve_mode and target.exists():
+            try:
+                original_mode = target.stat().st_mode
+            except OSError:
+                pass
+
+        # 3) Normaliser les fins de ligne
+        write_content = content
+        if line_ending and line_ending != '\n':
+            write_content = (
+                write_content
+                .replace('\r\n', '\n')
+                .replace('\r', '\n')
+                .replace('\n', line_ending)
+            )
+
+        # 4) Écrire dans le fichier temporaire
+        tmp = target.parent / f"{_WORKSPACE_TMP}{uuid.uuid4().hex}"
+        tmp.write_bytes(write_content.encode(encoding, errors="replace"))
+
+        # 5) Préserver les permissions sur le tmp
+        if original_mode is not None:
+            try:
+                os.chmod(str(tmp), original_mode & 0o7777)
+            except OSError:
+                pass
+
+        # 6) Rename atomique avec retry
+        last_err = None
+        for i in range(retries):
+            try:
+                os.replace(str(tmp), str(target))
+                tmp = None  # consommé
+                return True, None, None
+            except (OSError, PermissionError) as e:
+                last_err = e
+                # EACCES=13, EBUSY=16, EPERM=1
+                if i < retries - 1 and e.errno in (1, 13, 16):
+                    time.sleep(backoff * (2 ** i))
+                    continue
+                raise
+
+        return False, ErrorCodes['PERMISSION_DENIED'], f"Écriture échouée après {retries} essais: {last_err}"
+
+    except CodedError as e:
+        return False, e.code, e.message
+    except OSError as e:
+        return False, ErrorCodes['PERMISSION_DENIED'], f"OSError: {e}"
+    except Exception as e:
+        return False, ErrorCodes.get('IO_ERROR', 'IO_ERROR'), f"Erreur écriture: {e}"
+    finally:
+        # Cleanup du tmp si toujours présent (crash pendant write/replace)
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+
+# ── File Locking (cross-process) ────────────────────────────
+
+class _FileLock:
+    """Verrou exclusif cross-process via fcntl.flock sur un fichier .lock.
+
+    Usage:
+        with _FileLock(target_path, timeout=5.0):
+            # read, modify, write atomically
+    """
+
+    def __init__(self, target, timeout=_LOCK_TIMEOUT, poll=_LOCK_POLL):
+        self.target = target
+        self.timeout = timeout
+        self.poll = poll
+        self._fd = None
+        self._lockfile = None
+
+    def __enter__(self):
+        lockfile = self.target.parent / f".{self.target.name}.lock"
+        self._lockfile = lockfile
+        start = time.time()
+        last_err = None
+        while True:
+            try:
+                self._fd = open(lockfile, "a+")
+                _fcntl_mod.flock(self._fd.fileno(), _fcntl_mod.LOCK_EX | _fcntl_mod.LOCK_NB)
+                return self
+            except (OSError, IOError) as e:
+                last_err = e
+                if self._fd:
+                    try:
+                        self._fd.close()
+                    except Exception:
+                        pass
+                    self._fd = None
+                if time.time() - start > self.timeout:
+                    raise CodedError(
+                        ErrorCodes['PERMISSION_DENIED'],
+                        f"Verrouillage échoué sur {self.target.name} "
+                        f"(timeout {self.timeout}s): {last_err}"
+                    )
+                time.sleep(self.poll)
+
+    def __exit__(self, *args):
+        if self._fd:
+            try:
+                _fcntl_mod.flock(self._fd.fileno(), _fcntl_mod.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                self._fd.close()
+            except Exception:
+                pass
+            self._fd = None
+
+
+# Per-uid threading locks (sérialise les ops dans le même process)
+_thread_locks = {}
+_thread_locks_guard = threading.Lock()
+
+def _get_thread_lock(uid):
+    """Retourne un verrou threading par uid."""
+    with _thread_locks_guard:
+        if uid not in _thread_locks:
+            _thread_locks[uid] = threading.Lock()
+        return _thread_locks[uid]
+
+# Alias public pour compatibilité API
+FileLock = _FileLock
+
+
+# ── Undo Stack (Redis + fallback mémoire) ───────────────────
+
+_redis_client = None
+_redis_lock = threading.Lock()
+_undo_fallback = {}
+_undo_fallback_lock = threading.Lock()
+
+def _get_redis():
+    """Retourne un client Redis partagé (lazy init). Fallback mémoire si indisponible."""
+    global _redis_client
+    if _redis_client is not None:
+        return _redis_client if _redis_client is not False else None
+    with _redis_lock:
+        if _redis_client is not None:
+            return _redis_client if _redis_client is not False else None
+        try:
+            import redis as _rd
+            _redis_client = _rd.Redis(
+                host="127.0.0.1", port=6379, db=1,
+                decode_responses=True, socket_timeout=5,
+                socket_connect_timeout=5,
+            )
+            _redis_client.ping()
+        except Exception as e:
+            print(f"[UNDO] Redis indisponible, fallback mémoire: {e}")
+            _redis_client = False  # sentinel
+        return _redis_client if _redis_client is not False else None
+
+
+def _undo_key(uid):
+    return f"samagent_undo:{uid}"
+
+
+def _push_undo(uid, path, content_before, content_after, op_type="edit", extra=None):
+    """Push une opération dans la pile undo. Redis en primaire, fallback mémoire."""
+    if content_before == content_after:
+        return
+    entry = {
+        "path": path,
+        "before": content_before,
+        "after": content_after,
+        "type": op_type,
+        "ts": time.time(),
+    }
+    if extra:
+        entry.update(extra)
+    serialized = json.dumps(entry, ensure_ascii=False)
+    try:
+        r = _get_redis()
+        if r:
+            key = _undo_key(uid)
+            r.lpush(key, serialized)
+            r.ltrim(key, 0, _UNDO_MAX - 1)
+            r.expire(key, _UNDO_TTL)
+            return
+    except Exception as e:
+        print(f"[UNDO] Redis push échoué, fallback mémoire: {e}")
+    with _undo_fallback_lock:
+        stack = _undo_fallback.setdefault(uid, [])
+        stack.insert(0, serialized)
+        if len(stack) > _UNDO_MAX:
+            stack[:] = stack[:_UNDO_MAX]
+
+
+def _pop_undo(uid):
+    """Pop la dernière opération undo. Redis en primaire, fallback mémoire."""
+    try:
+        r = _get_redis()
+        if r:
+            raw = r.lpop(_undo_key(uid))
+            if raw:
+                return json.loads(raw)
+            return None
+    except Exception as e:
+        print(f"[UNDO] Redis pop échoué, fallback mémoire: {e}")
+    with _undo_fallback_lock:
+        stack = _undo_fallback.get(uid)
+        if not stack:
+            return None
+        raw = stack.pop(0)
+        return json.loads(raw)
+
+
+def _undo_count(uid):
+    """Nombre d'opérations dans la pile undo."""
+    try:
+        r = _get_redis()
+        if r:
+            return int(r.llen(_undo_key(uid)))
+    except Exception:
+        pass
+    with _undo_fallback_lock:
+        return len(_undo_fallback.get(uid, []))
+
+
+def _file_result(success, path, **kw):
+    """Construit un EditResult standardisé."""
+    r = {"success": success, "path": path}
+    if "hash_before" in kw:
+        r["hashBefore"] = kw.pop("hash_before")
+    if "hash_after" in kw:
+        r["hashAfter"] = kw.pop("hash_after")
+    if "error" in kw:
+        r["error"] = kw["error"]
+    return r
+
+# Alias pour compatibilité API
+_result = _file_result
+
+
+def _err(code, message):
+    return {"code": code, "message": message}
+
+
+# ── File Operations Execution (AI response parsing) ─────────
+
+def _execute_file_ops(uid, text, done_set):
+    """Parse text for file operations and execute them with atomic writes,
+    hash verification, undo tracking, and validation.
+
+    IMPORTANT: Les ops sont exécutées dans l'ORDRE DU DOCUMENT (pas l'ordre regex)
+    pour gérer correctement les ops dépendantes (ex: rename puis edit).
+
+    Returns list of (event_type, path, extra_dict).
+    """
+    events = []
+    ws = _workspace_dir(uid)
+
+    # Collecter tous les matches avec leur position
+    matches = []
+    for m in _RE_FILEBLOCK.finditer(text):
+        matches.append((m.start(), "create_rewrite", m))
+    for m in _RE_EDITBLOCK.finditer(text):
+        matches.append((m.start(), "edit", m))
+    for m in _RE_FILEBLOCK_OLD.finditer(text):
+        matches.append((m.start(), "create_only", m))
+    for m in _RE_FILEDEL.finditer(text):
+        matches.append((m.start(), "delete", m))
+    for m in _RE_RENAMEBLOCK.finditer(text):
+        matches.append((m.start(), "rename", m))
+
+    # Trier par position (ordre du document)
+    matches.sort(key=lambda x: x[0])
+
+    for pos, op_type, m in matches:
+        if pos in done_set:
+            continue
+        done_set.add(pos)
+
+        if op_type == "create_rewrite":
+            path = m.group(2).strip()
+            content = m.group(3)
+            if not path:
+                continue
+            if _is_binary(content):
+                events.append(("file_error", path, _file_result(False, path,
+                    error=_err(ErrorCodes['BINARY_CONTENT'], "Contenu binaire"))))
+                continue
+            target = _safe_workspace_path(uid, path)
+            if target is None:
+                events.append(("file_error", path, _file_result(False, path,
+                    error=_err(ErrorCodes['PATH_FORBIDDEN'], "Chemin invalide"))))
+                continue
+            # Si le fichier existe → réécriture; sinon → création
+            if target.exists():
+                try:
+                    raw = target.read_bytes()
+                    if _is_binary(raw):
+                        events.append(("file_error", path, _file_result(False, path,
+                            error=_err(ErrorCodes['BINARY_CONTENT'], "Fichier binaire"))))
+                        continue
+                    encoding, _, line_ending = _detect_encoding(raw)
+                    current = raw.decode(encoding, errors="replace")
+                    hash_before = _sha256_content(current)
+                    with _FileLock(target):
+                        ok, code, msg = _atomic_write(target, content,
+                                                      encoding=encoding, line_ending=line_ending)
+                    if ok:
+                        _push_undo(uid, path, current, content, "edit")
+                        hash_after = _sha256_content(content)
+                        events.append(("file_edited", path, _file_result(True, path,
+                            hash_before=hash_before, hash_after=hash_after)))
+                    else:
+                        events.append(("file_error", path, _file_result(False, path,
+                            error=_err(code, msg))))
+                except Exception as e:
+                    events.append(("file_error", path, _file_result(False, path,
+                        error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'), str(e)))))
+            else:
+                # Création
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with _FileLock(target):
+                    ok, code, msg = _atomic_write(target, content)
+                if ok:
+                    hash_after = _sha256_content(content)
+                    _push_undo(uid, path, None, content, "create")
+                    events.append(("file_created", path, _file_result(True, path,
+                        hash_after=hash_after)))
+                else:
+                    events.append(("file_error", path, _file_result(False, path,
+                        error=_err(code, msg))))
+
+        elif op_type == "edit":
+            p = m.group(1).strip()
+            old_snippet = m.group(2)
+            new_snippet = m.group(3)
+            if not p:
+                continue
+            target = _safe_workspace_path(uid, p)
+            if target is None or not target.exists():
+                events.append(("file_error", p, _file_result(False, p,
+                    error=_err(ErrorCodes['NOT_FOUND'], "Fichier introuvable"))))
+                continue
+            try:
+                raw = target.read_bytes()
+                if _is_binary(raw):
+                    events.append(("file_error", p, _file_result(False, p,
+                        error=_err(ErrorCodes['BINARY_CONTENT'], "Fichier binaire"))))
+                    continue
+                encoding, _, line_ending = _detect_encoding(raw)
+                old_content = raw.decode(encoding, errors="replace")
+                occ = old_content.count(old_snippet)
+                if occ != 1:
+                    msg = "old_str non trouvé" if occ == 0 else f"old_str trouvé {occ} fois (attendu 1)"
+                    events.append(("file_error", p, _file_result(False, p,
+                        error=_err(ErrorCodes['AMBIGUOUS_MATCH'], msg))))
+                    continue
+                new_content = old_content.replace(old_snippet, new_snippet, 1)
+                hash_before = _sha256_content(old_content)
+                with _FileLock(target):
+                    ok, code, msg = _atomic_write(target, new_content,
+                                                  encoding=encoding, line_ending=line_ending)
+                if not ok:
+                    events.append(("file_error", p, _file_result(False, p,
+                        error=_err(code, msg), hash_before=hash_before)))
+                    continue
+                hash_after = _sha256_content(new_content)
+                _push_undo(uid, p, old_content, new_content, "edit")
+                events.append(("file_edited", p, _file_result(True, p,
+                    hash_before=hash_before, hash_after=hash_after)))
+            except Exception as e:
+                events.append(("file_error", p, _file_result(False, p,
+                    error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'), str(e)))))
+
+        elif op_type == "create_only":
+            path = m.group(1).strip()
+            content = m.group(2)
+            if not path:
+                continue
+            if _is_binary(content):
+                events.append(("file_error", path, _file_result(False, path,
+                    error=_err(ErrorCodes['BINARY_CONTENT'], "Contenu binaire"))))
+                continue
+            target = _safe_workspace_path(uid, path)
+            if target is None:
+                events.append(("file_error", path, _file_result(False, path,
+                    error=_err(ErrorCodes['PATH_FORBIDDEN'], "Chemin invalide"))))
+                continue
+            if target.exists():
+                events.append(("file_error", path, _file_result(False, path,
+                    error=_err(ErrorCodes['ALREADY_EXISTS'], "Fichier existe déjà"))))
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with _FileLock(target):
+                ok, code, msg = _atomic_write(target, content)
+            if not ok:
+                events.append(("file_error", path, _file_result(False, path,
+                    error=_err(code, msg))))
+                continue
+            hash_after = _sha256_content(content)
+            _push_undo(uid, path, None, content, "create")
+            events.append(("file_created", path, _file_result(True, path,
+                hash_after=hash_after)))
+
+        elif op_type == "delete":
+            path = m.group(1).strip()
+            if not path:
+                continue
+            target = _safe_workspace_path(uid, path)
+            if target is None:
+                events.append(("file_error", path, _file_result(False, path,
+                    error=_err(ErrorCodes['PATH_FORBIDDEN'], "Chemin invalide"))))
+                continue
+            if not target.exists():
+                events.append(("file_error", path, _file_result(False, path,
+                    error=_err(ErrorCodes['NOT_FOUND'], "Fichier introuvable"))))
+                continue
+            trash = ws / ".trash"
+            trash.mkdir(parents=True, exist_ok=True)
+            trash_path = trash / f"{target.name}.{int(time.time())}.{uuid.uuid4().hex[:8]}"
+            content_before = None
+            try:
+                with _FileLock(target):
+                    if target.is_dir():
+                        content_before = "__DIR__"
+                        shutil.copytree(target, trash_path)
+                        shutil.rmtree(target)
+                    else:
+                        # Lire le contenu pour undo (si pas trop gros et pas binaire)
+                        try:
+                            if target.stat().st_size < _MAX_UNDO_FILE_SIZE:
+                                raw = target.read_bytes()
+                                if not _is_binary(raw):
+                                    encoding, _, _ = _detect_encoding(raw)
+                                    content_before = raw.decode(encoding, errors="replace")
+                                else:
+                                    content_before = "__BINARY__"
+                        except OSError:
+                            pass
+                        shutil.copy2(target, trash_path)
+                        target.unlink()
+                _push_undo(uid, path, content_before, None, "delete",
+                          extra={"trash_path": str(trash_path.relative_to(ws))})
+                events.append(("file_deleted", path, _file_result(True, path)))
+            except Exception as e:
+                events.append(("file_error", path, _file_result(False, path,
+                    error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'), f"DELETE_FAILED: {e}"))))
+
+        elif op_type == "rename":
+            src_path = m.group(1).strip()
+            dst_path = m.group(2).strip()
+            if not src_path or not dst_path:
+                continue
+            target_src = _safe_workspace_path(uid, src_path)
+            target_dst = _safe_workspace_path(uid, dst_path)
+            if target_src is None or target_dst is None:
+                events.append(("file_error", src_path, _file_result(False, src_path,
+                    error=_err(ErrorCodes['PATH_FORBIDDEN'], "Chemin invalide"))))
+                continue
+            if not target_src.exists():
+                events.append(("file_error", src_path, _file_result(False, src_path,
+                    error=_err(ErrorCodes['NOT_FOUND'], "Source introuvable"))))
+                continue
+            if target_dst.exists():
+                events.append(("file_error", dst_path, _file_result(False, dst_path,
+                    error=_err(ErrorCodes['ALREADY_EXISTS'], "Destination existe déjà"))))
+                continue
+            # Lire le contenu pour undo (si fichier texte et pas trop gros)
+            content_before = None
+            if target_src.is_file():
+                try:
+                    if target_src.stat().st_size < _MAX_UNDO_FILE_SIZE:
+                        raw = target_src.read_bytes()
+                        if not _is_binary(raw):
+                            encoding, _, _ = _detect_encoding(raw)
+                            content_before = raw.decode(encoding, errors="replace")
+                except OSError:
+                    pass
+            try:
+                with _FileLock(target_src):
+                    target_dst.parent.mkdir(parents=True, exist_ok=True)
+                    with _FileLock(target_dst):
+                        try:
+                            os.replace(str(target_src), str(target_dst))
+                        except OSError:
+                            # Cross-filesystem fallback
+                            shutil.move(str(target_src), str(target_dst))
+                _push_undo(uid, src_path, content_before, None, "rename",
+                          extra={"new_path": dst_path, "old_path": src_path})
+                events.append(("file_renamed", dst_path, _file_result(True, dst_path)))
+            except Exception as e:
+                events.append(("file_error", src_path, _file_result(False, src_path,
+                    error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'), f"RENAME_FAILED: {e}"))))
+
+    return events
+
+
+def _clean_op_text(text):
+    """Remove file operation markers from text for display."""
+    t = _RE_FILEBLOCK.sub(r'```\1\n\3```', text)
+    t = _RE_EDITBLOCK.sub("", t)
+    t = _RE_FILEBLOCK_OLD.sub("", t)
+    t = _RE_FILEDEL.sub("", t)
+    t = _RE_RENAMEBLOCK.sub("", t)
+    return t
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# UNDO API — route legacy (délègue à PatchEngine)
+# ══════════════════════════════════════════════════════════════════════════════
+
+@dev_bp.route("/api/dev/undo", methods=["POST"])
+def dev_undo():
+    """Annule la dernière opération fichier de l'IA.
+    Gère création, édition, suppression et renommage."""
+    uid, err = _dev_auth()
+    if err: return jsonify(err[0]), err[1]
+    result = PatchEngine.get(uid).undo()
+    return jsonify(result), 200 if result["success"] else 400
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# PATCHENGINE — Singleton per UID, Optimistic Concurrency, Undo, Validation
+# ══════════════════════════════════════════════════════════════════════════════
+
+class PatchEngine:
+    """Moteur d'édition de fichiers workspace niveau Claude Code / Cursor.
+
+    Caractéristiques:
+    - Singleton par uid (undo stack et hash cache persistants entre requêtes)
+    - Concurrence optimiste via hash SHA-256
+    - Écriture atomique crash-safe (préserve encodage + permissions + fins de ligne)
+    - Validation syntaxique avant rename
+    - File locking cross-process (fcntl.flock)
+    - Undo persistant (Redis + fallback mémoire)
+    - Trash pour suppression (pas de suppression définitive)
+    """
+
+    _instances = {}
+    _instances_lock = threading.Lock()
+
+    @classmethod
+    def get(cls, uid):
+        """Récupère ou crée le singleton PatchEngine pour cet uid."""
+        with cls._instances_lock:
+            if uid not in cls._instances:
+                cls._instances[uid] = cls(uid)
+            return cls._instances[uid]
+
+    @classmethod
+    def invalidate(cls, uid):
+        """Invalide le hash cache pour un uid (sur changement externe)."""
+        with cls._instances_lock:
+            inst = cls._instances.get(uid)
+            if inst:
+                with inst._cache_lock:
+                    inst._hash_cache.clear()
+
+    def __init__(self, uid):
+        self.uid = uid
+        self._hash_cache = {}
+        self._cache_lock = threading.Lock()
+        self._op_lock = _get_thread_lock(uid)
+
+    # ── Hash Cache ──────────────────────────────────────────
+
+    def _cached_hash(self, target):
+        with self._cache_lock:
+            return self._hash_cache.get(str(target))
+
+    def _set_cached_hash(self, target, h):
+        with self._cache_lock:
+            if h is None:
+                self._hash_cache.pop(str(target), None)
+            else:
+                self._hash_cache[str(target)] = h
+
+    def invalidate_hash(self, rel_path):
+        """Invalide le hash cache pour un chemin (sur changement externe)."""
+        try:
+            target = _resolve_path(self.uid, rel_path)
+            self._set_cached_hash(target, None)
+        except CodedError:
+            pass
+
+    def invalidate_all(self):
+        """Invalide tout le cache (sur watcher mass change)."""
+        with self._cache_lock:
+            self._hash_cache.clear()
+
+    # ── Core Operations ─────────────────────────────────────
+
+    def _result(self, success, path, hash_before=None, hash_after=None, error=None):
+        r = {"success": success, "path": path,
+             "hashBefore": hash_before, "hashAfter": hash_after}
+        if error:
+            r["error"] = error
+        return r
+
+    def patch(self, rel_path, old_str, new_str, expected_hash=None):
+        """Remplace old_str par new_str. Erreur si old_str absent ou >1 fois.
+        Erreur si expected_hash fourni et ne correspond pas."""
+        with self._op_lock:
+            try:
+                target = _resolve_path(self.uid, rel_path)
+            except CodedError as e:
+                return self._result(False, rel_path,
+                    error=_err(e.code, e.message))
+
+            if not target.exists() or not target.is_file():
+                return self._result(False, rel_path,
+                    error=_err(ErrorCodes['NOT_FOUND'], "Fichier introuvable"))
+
+            try:
+                with _FileLock(target):
+                    # 1) Lire avec détection d'encodage
+                    raw = target.read_bytes()
+                    if _is_binary(raw):
+                        return self._result(False, rel_path,
+                            error=_err(ErrorCodes['BINARY_CONTENT'],
+                                       "Fichier binaire — patch non supporté"))
+                    encoding, has_bom, line_ending = _detect_encoding(raw)
+                    content = raw.decode(encoding, errors="replace")
+
+                    # 2) Hash avant
+                    hash_before = _sha256_content(content)
+
+                    # 3) Concurrence optimiste
+                    if expected_hash and hash_before != expected_hash:
+                        return self._result(False, rel_path, hash_before,
+                            error=_err(ErrorCodes['CONFLICT'],
+                                       "Hash mismatch: fichier modifié extérieurement"))
+
+                    # 4) Compter les occurrences
+                    occurrences = content.count(old_str)
+                    if occurrences == 0:
+                        return self._result(False, rel_path, hash_before,
+                            error=_err(ErrorCodes['AMBIGUOUS_MATCH'],
+                                       "old_str non trouvé dans le fichier"))
+                    if occurrences > 1:
+                        return self._result(False, rel_path, hash_before,
+                            error=_err(ErrorCodes['AMBIGUOUS_MATCH'],
+                                       f"old_str trouvé {occurrences} fois (attendu 1)"))
+
+                    # 5) Appliquer le remplacement
+                    new_content = content.replace(old_str, new_str, 1)
+
+                    # 6) Écriture atomique (préserve encodage + fins de ligne)
+                    ok, code, msg = _atomic_write(target, new_content,
+                                                  encoding=encoding,
+                                                  line_ending=line_ending)
+                    if not ok:
+                        return self._result(False, rel_path, hash_before,
+                            error=_err(code, msg))
+
+                    # 7) Hash après + cache
+                    hash_after = _sha256_content(new_content)
+                    self._set_cached_hash(target, hash_after)
+
+                    # 8) Undo
+                    _push_undo(self.uid, rel_path, content, new_content, "edit")
+
+                    return self._result(True, rel_path, hash_before, hash_after)
+
+            except CodedError as e:
+                return self._result(False, rel_path, error=_err(e.code, e.message))
+            except Exception as e:
+                return self._result(False, rel_path,
+                    error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'), f"Patch échoué: {e}"))
+
+    def create(self, rel_path, content):
+        """Crée un nouveau fichier. Erreur s'il existe déjà.
+        Crée les dossiers parents si nécessaire."""
+        with self._op_lock:
+            try:
+                target = _resolve_path(self.uid, rel_path)
+            except CodedError as e:
+                return self._result(False, rel_path, error=_err(e.code, e.message))
+
+            if target.exists():
+                return self._result(False, rel_path,
+                    error=_err(ErrorCodes['ALREADY_EXISTS'], "Le fichier existe déjà"))
+
+            # Vérifier le contenu binaire
+            if _is_binary(content if isinstance(content, bytes)
+                         else content.encode("utf-8", errors="replace")):
+                return self._result(False, rel_path,
+                    error=_err(ErrorCodes['BINARY_CONTENT'], "Contenu binaire non supporté"))
+
+            # Vérifier le quota
+            size = len(content.encode("utf-8", errors="replace")) if isinstance(content, str) else len(content)
+            if _dev_used(self.uid) + size > DEV_QUOTA:
+                return self._result(False, rel_path,
+                    error=_err(ErrorCodes.get('QUOTA_EXCEEDED', 'QUOTA_EXCEEDED'),
+                               "Quota dépassé"))
+
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with _FileLock(target):
+                    # Re-check après lock (race condition)
+                    if target.exists():
+                        return self._result(False, rel_path,
+                            error=_err(ErrorCodes['ALREADY_EXISTS'],
+                                       "Fichier créé concurrentiellement"))
+                    ok, code, msg = _atomic_write(target, content, validate=True)
+                    if not ok:
+                        return self._result(False, rel_path, error=_err(code, msg))
+                    hash_after = _sha256_content(content)
+                    self._set_cached_hash(target, hash_after)
+                    _push_undo(self.uid, rel_path, None, content, "create")
+                    return self._result(True, rel_path, None, hash_after)
+            except CodedError as e:
+                return self._result(False, rel_path, error=_err(e.code, e.message))
+            except Exception as e:
+                return self._result(False, rel_path,
+                    error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'), f"Create échoué: {e}"))
+
+    def delete(self, rel_path):
+        """Déplace le fichier vers .trash/ (pas de suppression définitive)."""
+        with self._op_lock:
+            try:
+                target = _resolve_path(self.uid, rel_path)
+            except CodedError as e:
+                return self._result(False, rel_path, error=_err(e.code, e.message))
+
+            if not target.exists():
+                return self._result(False, rel_path,
+                    error=_err(ErrorCodes['NOT_FOUND'], "Fichier introuvable"))
+
+            try:
+                with _FileLock(target):
+                    if not target.exists():
+                        return self._result(False, rel_path,
+                            error=_err(ErrorCodes['NOT_FOUND'],
+                                       "Fichier supprimé concurrentiellement"))
+                    hash_before = _sha256_file(target) if target.is_file() else None
+                    # Lire le contenu pour undo
+                    content_before = None
+                    if target.is_file():
+                        try:
+                            if target.stat().st_size < _MAX_UNDO_FILE_SIZE:
+                                raw = target.read_bytes()
+                                if not _is_binary(raw):
+                                    encoding, _, _ = _detect_encoding(raw)
+                                    content_before = raw.decode(encoding, errors="replace")
+                                else:
+                                    content_before = "__BINARY__"
+                        except OSError:
+                            pass
+                    # Déplacer vers .trash/
+                    trash = _workspace_dir(self.uid) / ".trash"
+                    trash.mkdir(parents=True, exist_ok=True)
+                    trash_name = f"{target.name}.{int(time.time())}.{uuid.uuid4().hex[:8]}"
+                    trash_path = trash / trash_name
+                    shutil.move(str(target), str(trash_path))
+                    self._set_cached_hash(target, None)
+                    _push_undo(self.uid, rel_path, content_before, None, "delete",
+                              extra={"trash_path": str(trash_path.relative_to(_workspace_dir(self.uid)))})
+                    return self._result(True, rel_path, hash_before, None)
+            except CodedError as e:
+                return self._result(False, rel_path, error=_err(e.code, e.message))
+            except Exception as e:
+                return self._result(False, rel_path,
+                    error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'), f"Delete échoué: {e}"))
+
+    # Alias pour compatibilité avec le spec (remove = delete)
+    remove = delete
+
+    def rename(self, old_rel_path, new_rel_path):
+        """Renomme un fichier. Erreur si la destination existe déjà."""
+        with self._op_lock:
+            try:
+                old_target = _resolve_path(self.uid, old_rel_path)
+                new_target = _resolve_path(self.uid, new_rel_path)
+            except CodedError as e:
+                return self._result(False, old_rel_path, error=_err(e.code, e.message))
+
+            if not old_target.exists():
+                return self._result(False, old_rel_path,
+                    error=_err(ErrorCodes['NOT_FOUND'], "Source introuvable"))
+            if new_target.exists():
+                return self._result(False, new_rel_path,
+                    error=_err(ErrorCodes['ALREADY_EXISTS'], "Destination existe déjà"))
+
+            # Lire le contenu pour undo
+            content_before = None
+            if old_target.is_file():
+                try:
+                    if old_target.stat().st_size < _MAX_UNDO_FILE_SIZE:
+                        raw = old_target.read_bytes()
+                        if not _is_binary(raw):
+                            encoding, _, _ = _detect_encoding(raw)
+                            content_before = raw.decode(encoding, errors="replace")
+                except OSError:
+                    pass
+
+            try:
+                with _FileLock(old_target):
+                    if not old_target.exists():
+                        return self._result(False, old_rel_path,
+                            error=_err(ErrorCodes['NOT_FOUND'],
+                                       "Source supprimée concurrentiellement"))
+                    if new_target.exists():
+                        return self._result(False, new_rel_path,
+                            error=_err(ErrorCodes['ALREADY_EXISTS'],
+                                       "Destination créée concurrentiellement"))
+                    new_target.parent.mkdir(parents=True, exist_ok=True)
+                    with _FileLock(new_target):
+                        try:
+                            os.replace(str(old_target), str(new_target))
+                        except OSError:
+                            shutil.move(str(old_target), str(new_target))
+                        self._set_cached_hash(old_target, None)
+                        self._set_cached_hash(new_target, None)
+                        _push_undo(self.uid, old_rel_path, content_before, None, "rename",
+                                  extra={"new_path": new_rel_path, "old_path": old_rel_path})
+                        return self._result(True, new_rel_path, None, None)
+            except CodedError as e:
+                return self._result(False, old_rel_path, error=_err(e.code, e.message))
+            except Exception as e:
+                return self._result(False, old_rel_path,
+                    error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'), f"Rename échoué: {e}"))
+
+    def undo(self):
+        """Annule la dernière opération fichier.
+        Gère création, édition, suppression et renommage."""
+        with self._op_lock:
+            entry = _pop_undo(self.uid)
+            if not entry:
+                return self._result(False, "",
+                    error=_err(ErrorCodes.get('UNDO_EMPTY', 'UNDO_EMPTY'), "Rien à annuler"))
+
+            rel_path = entry.get("path", "")
+            content_before = entry.get("before")
+            content_after = entry.get("after")
+            op_type = entry.get("type", "edit")
+
+            if not rel_path:
+                return self._result(False, "",
+                    error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'), "Undo: chemin manquant"))
+
+            try:
+                target = _resolve_path(self.uid, rel_path)
+
+                # Cas 1: create → undo = delete (vers trash)
+                if op_type == "create" and content_before is None and content_after is not None:
+                    if target.exists():
+                        with _FileLock(target):
+                            trash = _workspace_dir(self.uid) / ".trash"
+                            trash.mkdir(parents=True, exist_ok=True)
+                            trash_name = f"{target.name}.undo.{int(time.time())}.{uuid.uuid4().hex[:8]}"
+                            shutil.move(str(target), str(trash / trash_name))
+                            self._set_cached_hash(target, None)
+                    return self._result(True, rel_path, None, None)
+
+                # Cas 2: delete → undo = restore
+                if op_type == "delete" and content_before is not None and content_after is None:
+                    if content_before == "__DIR__":
+                        target.mkdir(parents=True, exist_ok=True)
+                        return self._result(True, rel_path, None, None)
+                    elif content_before == "__BINARY__":
+                        # Restaurer depuis trash si possible
+                        trash_rel = entry.get("trash_path")
+                        if trash_rel:
+                            trash_path = _workspace_dir(self.uid) / trash_rel
+                            if trash_path.exists():
+                                target.parent.mkdir(parents=True, exist_ok=True)
+                                with _FileLock(target):
+                                    shutil.move(str(trash_path), str(target))
+                                self._set_cached_hash(target, None)
+                                return self._result(True, rel_path, None, None)
+                        return self._result(False, rel_path,
+                            error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'),
+                                       "Undo: fichier binaire introuvable dans trash"))
+                    else:
+                        # Restaurer le contenu texte
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        with _FileLock(target):
+                            ok, code, msg = _atomic_write(target, content_before, validate=False)
+                            if not ok:
+                                return self._result(False, rel_path,
+                                    error=_err(code, f"Undo restore échoué: {msg}"))
+                        hash_after = _sha256_content(content_before)
+                        self._set_cached_hash(target, hash_after)
+                        return self._result(True, rel_path, None, hash_after)
+
+                # Cas 3: rename → undo = rename back
+                if op_type == "rename":
+                    new_path = entry.get("new_path", rel_path)
+                    try:
+                        new_target = _resolve_path(self.uid, new_path)
+                    except CodedError:
+                        return self._result(False, rel_path,
+                            error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'),
+                                       "Undo rename: chemin invalide"))
+                    if not new_target.exists():
+                        return self._result(False, rel_path,
+                            error=_err(ErrorCodes['NOT_FOUND'],
+                                       f"Undo rename: {new_path} introuvable"))
+                    with _FileLock(new_target):
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        if target.exists():
+                            return self._result(False, rel_path,
+                                error=_err(ErrorCodes['ALREADY_EXISTS'],
+                                           f"Undo rename: {rel_path} existe déjà"))
+                        try:
+                            os.replace(str(new_target), str(target))
+                        except OSError:
+                            shutil.move(str(new_target), str(target))
+                        self._set_cached_hash(new_target, None)
+                        self._set_cached_hash(target, None)
+                    return self._result(True, rel_path, None, None)
+
+                # Cas 4: edit → undo = restore before
+                if op_type == "edit" and content_before is not None:
+                    if not target.exists():
+                        return self._result(False, rel_path,
+                            error=_err(ErrorCodes['NOT_FOUND'],
+                                       "Fichier supprimé — undo impossible"))
+                    with _FileLock(target):
+                        raw = target.read_bytes()
+                        if _is_binary(raw):
+                            return self._result(False, rel_path,
+                                error=_err(ErrorCodes['BINARY_CONTENT'],
+                                           "Fichier devenu binaire"))
+                        encoding, _, line_ending = _detect_encoding(raw)
+                        ok, code, msg = _atomic_write(target, content_before,
+                                                      encoding=encoding,
+                                                      line_ending=line_ending, validate=True)
+                        if not ok:
+                            return self._result(False, rel_path,
+                                error=_err(code, f"Undo write échoué: {msg}"))
+                    hash_after = _sha256_content(content_before)
+                    self._set_cached_hash(target, hash_after)
+                    return self._result(True, rel_path, None, hash_after)
+
+                return self._result(False, rel_path,
+                    error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'),
+                               "Undo: type d'opération inconnu"))
+
+            except CodedError as e:
+                return self._result(False, rel_path, error=_err(e.code, e.message))
+            except Exception as e:
+                return self._result(False, rel_path,
+                    error=_err(ErrorCodes.get('UNKNOWN', 'UNKNOWN'), f"Undo échoué: {e}"))
+
+
+# ============================================================================
+# MODULE API: functions matching the spec
+# ============================================================================
+
+def patch(uid, path, old_str, new_str, expected_hash=None):
+    """API publique: patch un fichier."""
+    return PatchEngine.get(uid).patch(path, old_str, new_str, expected_hash)
+
+def create(uid, path, content):
+    """API publique: crée un fichier."""
+    return PatchEngine.get(uid).create(path, content)
+
+def remove(uid, path):
+    """API publique: supprime (vers trash) un fichier."""
+    return PatchEngine.get(uid).delete(path)
+
+def rename(uid, old_path, new_path):
+    """API publique: renomme un fichier."""
+    return PatchEngine.get(uid).rename(old_path, new_path)
+
+def undo(uid):
+    """API publique: annule la dernière opération."""
+    return PatchEngine.get(uid).undo()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# DEVAGENT — outils structurés pour LLM (Tool Calling)
+# ══════════════════════════════════════════════════════════════════════════════
+
+class DevAgent:
+    """Pont entre le tool calling du LLM et le PatchEngine.
+
+    Chaque outil est défini en JSON Schema (format OpenAI) et exécuté
+    via execute(). Les résultats sont toujours des dict JSON sérialisables.
+    """
+
+    TOOLS = [
+        {
+            "type": "function",
+            "function": {
+                "name": "read_file",
+                "description": "Lire le contenu d'un fichier du workspace. Retourne le contenu et le SHA256 hash.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "description": "Chemin relatif dans le workspace"}
+                    },
+                    "required": ["path"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "apply_patch",
+                "description": "Remplacer un texte exact dans un fichier. Vérifie avec read_file d'abord pour obtenir le bon old_str.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "description": "Chemin relatif dans le workspace"},
+                        "old_str": {"type": "string", "description": "Texte EXACT à remplacer (doit apparaître une seule fois)"},
+                        "new_str": {"type": "string", "description": "Texte de remplacement"},
+                        "expected_hash": {"type": "string", "description": "SHA256 obtenu via read_file (optionnel mais recommandé)"}
+                    },
+                    "required": ["path", "old_str", "new_str"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "create_file",
+                "description": "Créer un nouveau fichier avec son contenu. Échoue si le fichier existe déjà.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "description": "Chemin relatif dans le workspace"},
+                        "content": {"type": "string", "description": "Contenu du fichier"}
+                    },
+                    "required": ["path", "content"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "delete_file",
+                "description": "Supprimer un fichier (déplacé vers .trash/, réversible via undo).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "description": "Chemin relatif dans le workspace"}
+                    },
+                    "required": ["path"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "glob",
+                "description": "Chercher des fichiers par motif glob dans le workspace.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "pattern": {"type": "string", "description": "Motif glob (ex: **/*.py, src/**)"}
+                    },
+                    "required": ["pattern"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "grep",
+                "description": "Chercher du texte dans les fichiers du workspace.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "pattern": {"type": "string", "description": "Texte ou regex à chercher"},
+                        "include": {"type": "string", "description": "Filtre de fichiers (ex: *.py), optionnel"}
+                    },
+                    "required": ["pattern"]
+                }
+            }
+        }
+    ]
+
+    def __init__(self, uid):
+        self.uid = uid
+        self.engine = PatchEngine.get(uid)
+
+    def execute(self, name, args):
+        try:
+            fn = getattr(self, f"_tool_{name}", None)
+            if fn:
+                return fn(args)
+            return {"success": False, "error": f"UNKNOWN_TOOL: {name}"}
+        except CodedError as e:
+            return {"success": False, "error": e.code, "message": e.message}
+        except Exception as e:
+            return {"success": False, "error": "EXECUTION_ERROR", "message": str(e)}
+
+    def _tool_read_file(self, args):
+        path = args.get("path", "")
+        target = _safe_workspace_path(self.uid, path)
+        if target is None:
+            return {"success": False, "error": "PATH_FORBIDDEN", "path": path}
+        if not target.exists():
+            return {"success": False, "error": "NOT_FOUND", "path": path}
+        content = target.read_text(encoding="utf-8", errors="replace")
+        h = _sha256_file(target)
+        return {"success": True, "path": path, "content": content, "hash": h, "size": len(content)}
+
+    def _tool_apply_patch(self, args):
+        result = self.engine.patch(
+            args.get("path", ""),
+            args.get("old_str", ""),
+            args.get("new_str", ""),
+            args.get("expected_hash")
+        )
+        if result.get("success"):
+            target = _safe_workspace_path(self.uid, args.get("path", ""))
+            if target and target.exists():
+                verify = target.read_text(encoding="utf-8", errors="replace")
+                if args.get("new_str", "") in verify:
+                    result["verified"] = True
+                else:
+                    result["verified"] = False
+        return result
+
+    def _tool_create_file(self, args):
+        return self.engine.create(args.get("path", ""), args.get("content", ""))
+
+    def _tool_delete_file(self, args):
+        return self.engine.remove(args.get("path", ""))
+
+    def _tool_glob(self, args):
+        base = _workspace_dir(self.uid)
+        matches = []
+        for p in sorted(base.rglob(args.get("pattern", ""))):
+            if p.is_file():
+                try:
+                    matches.append(str(p.relative_to(base)))
+                except ValueError:
+                    pass
+        return {"success": True, "files": matches[:200], "total": len(matches)}
+
+    def _tool_grep(self, args):
+        base = _workspace_dir(self.uid)
+        results = []
+        for p in sorted(base.rglob(args.get("include", "*"))):
+            if not p.is_file():
+                continue
+            try:
+                text = p.read_text(encoding="utf-8", errors="replace")
+                if _re.search(args["pattern"], text):
+                    results.append(str(p.relative_to(base)))
+            except Exception:
+                continue
+        return {"success": True, "files": results[:100], "total": len(results)}
+
+
+# WATCHER — surveillance des changements externes (watchdog ou polling)
+# ══════════════════════════════════════════════════════════════════════════════
+
+try:
+    from watchdog.observers import Observer
+    from watchdog.events import FileSystemEventHandler
+    _HAS_WATCHDOG = True
+except ImportError:
+    _HAS_WATCHDOG = False
+
+
+if _HAS_WATCHDOG:
+    class _WorkspaceHandler(FileSystemEventHandler):
+        def __init__(self, uid, on_change):
+            self.uid = uid
+            self.on_change = on_change
+            self._debounce = {}
+            self._debounce_lock = threading.Lock()
+
+        def _emit(self, src_path, evt_type):
+            # Ignore .tmp-* et .lock et .trash
+            name = os.path.basename(src_path)
+            if name.startswith(".tmp-") or name.endswith(".lock"):
+                return
+            if ".trash" in src_path:
+                return
+            try:
+                rel = str(Path(src_path).relative_to(_workspace_dir(self.uid)))
+            except ValueError:
+                return
+            # Debounce: ignorer les events répétitifs < 100ms
+            now = time.time()
+            key = f"{rel}:{evt_type}"
+            with self._debounce_lock:
+                last = self._debounce.get(key, 0)
+                if now - last < 0.1:
+                    return
+                self._debounce[key] = now
+            # Invalider le hash cache pour ce fichier
+            PatchEngine.get(self.uid).invalidate_hash(rel)
+            self.on_change({"path": rel, "type": evt_type})
+
+        def on_created(self, event):
+            if not event.is_directory:
+                self._emit(event.src_path, "add")
+
+        def on_modified(self, event):
+            if not event.is_directory:
+                self._emit(event.src_path, "change")
+
+        def on_deleted(self, event):
+            if not event.is_directory:
+                self._emit(event.src_path, "unlink")
+
+        def on_moved(self, event):
+            if not event.is_directory:
+                self._emit(event.src_path, "unlink")
+                self._emit(event.dest_path, "add")
+
+
+# Watcher registry: uid -> cleanup function (PAS l'observer — bug fix)
+_watchers = {}
+_watchers_lock = threading.Lock()
+
+
+def watch_workspace(uid, on_change):
+    """Démarre un watcher sur le workspace. Retourne une fonction cleanup().
+
+    Sur changement externe détecté:
+    1. Invalide le hash cache pour ce fichier
+    2. Appelle on_change({path, type})
+    """
+    base = _workspace_dir(uid)
+
+    if _HAS_WATCHDOG:
+        observer = Observer()
+        handler = _WorkspaceHandler(uid, on_change)
+        observer.schedule(handler, str(base), recursive=True)
+        observer.start()
+
+        def cleanup():
+            try:
+                observer.stop()
+                observer.join(timeout=2)
+            except Exception:
+                pass
+            with _watchers_lock:
+                _watchers.pop(uid, None)
+
+        with _watchers_lock:
+            # Cleanup previous watcher if exists
+            old = _watchers.pop(uid, None)
+            if old:
+                try:
+                    old()
+                except Exception:
+                    pass
+            _watchers[uid] = cleanup
+        return cleanup
+
+    else:
+        # Polling fallback (toutes les 1s)
+        last_mtimes = {}
+        stop_event = threading.Event()
+
+        def poll():
+            # Initial scan
+            try:
+                for p in base.rglob("*"):
+                    if p.is_file():
+                        last_mtimes[str(p)] = p.stat().st_mtime
+            except Exception:
+                pass
+
+            while not stop_event.is_set():
+                try:
+                    current = {}
+                    for p in base.rglob("*"):
+                        if p.is_file():
+                            name = p.name
+                            if name.startswith(".tmp-") or name.endswith(".lock"):
+                                continue
+                            if ".trash" in str(p):
+                                continue
+                            try:
+                                current[str(p)] = p.stat().st_mtime
+                            except OSError:
+                                pass
+
+                    for path, mtime in current.items():
+                        rel = str(Path(path).relative_to(base))
+                        if path not in last_mtimes:
+                            PatchEngine.get(uid).invalidate_hash(rel)
+                            on_change({"path": rel, "type": "add"})
+                        elif last_mtimes[path] != mtime:
+                            PatchEngine.get(uid).invalidate_hash(rel)
+                            on_change({"path": rel, "type": "change"})
+
+                    for path in list(last_mtimes.keys()):
+                        if path not in current:
+                            rel = str(Path(path).relative_to(base))
+                            PatchEngine.get(uid).invalidate_hash(rel)
+                            on_change({"path": rel, "type": "unlink"})
+
+                    last_mtimes.clear()
+                    last_mtimes.update(current)
+                except Exception as e:
+                    print(f"[WATCHER] Erreur polling: {e}")
+                time.sleep(1)
+
+        t = threading.Thread(target=poll, daemon=True)
+        t.start()
+
+        def cleanup():
+            stop_event.set()
+            t.join(timeout=2)
+            with _watchers_lock:
+                _watchers.pop(uid, None)
+
+        with _watchers_lock:
+            old = _watchers.pop(uid, None)
+            if old:
+                try:
+                    old()
+                except Exception:
+                    pass
+            _watchers[uid] = cleanup
+        return cleanup
+
+
+def stop_watcher(uid):
+    """Arrête le watcher pour cet uid."""
+    with _watchers_lock:
+        cleanup = _watchers.pop(uid, None)
+    if cleanup:
+        try:
+            cleanup()
+        except Exception:
+            pass
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# EDIT API — routes publiques (Claude Code / Cursor level)
+# ══════════════════════════════════════════════════════════════════════════════
+
+@dev_bp.route("/api/dev/edit/patch", methods=["POST"])
+def dev_edit_patch():
     uid, err = _dev_auth()
     if err: return jsonify(err[0]), err[1]
     data = request.get_json(silent=True) or {}
-    msg = data.get("message", "").strip()
-    if not msg:
-        return jsonify({"error": "Message vide"}), 400
+    result = PatchEngine.get(uid).patch(
+        data.get("path", ""),
+        data.get("oldStr", ""),
+        data.get("newStr", ""),
+        data.get("expectedHash"),
+    )
+    if result["success"]:
+        return jsonify(result), 200
+    code = result.get("error", {}).get("code", "")
+    status = 409 if code == ErrorCodes['CONFLICT'] else 404 if code == ErrorCodes['NOT_FOUND'] else 400
+    return jsonify(result), status
+
+
+@dev_bp.route("/api/dev/edit/create", methods=["POST"])
+def dev_edit_create():
+    uid, err = _dev_auth()
+    if err: return jsonify(err[0]), err[1]
+    data = request.get_json(silent=True) or {}
+    result = PatchEngine.get(uid).create(data.get("path", ""), data.get("content", ""))
+    return jsonify(result), 201 if result["success"] else 400
+
+
+@dev_bp.route("/api/dev/edit/delete", methods=["POST"])
+def dev_edit_delete():
+    uid, err = _dev_auth()
+    if err: return jsonify(err[0]), err[1]
+    data = request.get_json(silent=True) or {}
+    result = PatchEngine.get(uid).delete(data.get("path", ""))
+    return jsonify(result), 200 if result["success"] else 400
+
+
+@dev_bp.route("/api/dev/edit/rename", methods=["POST"])
+def dev_edit_rename():
+    uid, err = _dev_auth()
+    if err: return jsonify(err[0]), err[1]
+    data = request.get_json(silent=True) or {}
+    result = PatchEngine.get(uid).rename(data.get("oldPath", ""), data.get("newPath", ""))
+    return jsonify(result), 200 if result["success"] else 400
+
+
+@dev_bp.route("/api/dev/edit/undo", methods=["POST"])
+def dev_edit_undo():
+    uid, err = _dev_auth()
+    if err: return jsonify(err[0]), err[1]
+    result = PatchEngine.get(uid).undo()
+    return jsonify(result), 200 if result["success"] else 400
+
+
+@dev_bp.route("/api/dev/edit/undo-count", methods=["GET"])
+def dev_edit_undo_count():
+    uid, err = _dev_auth()
+    if err: return jsonify(err[0]), err[1]
+    return jsonify({"count": _undo_count(uid)})
+
+
+@dev_bp.route("/api/dev/edit/watch", methods=["POST"])
+def dev_edit_watch():
+    """Démarre un watcher sur le workspace.
+    Les changements externes invalident le hash cache."""
+    uid, err = _dev_auth()
+    if err: return jsonify(err[0]), err[1]
+
+    def on_change(event):
+        print(f"[WATCHER] uid={uid} {event['type']} {event['path']}")
+
+    cleanup = watch_workspace(uid, on_change)
+    return jsonify({"ok": True, "watching": True, "hasWatchdog": _HAS_WATCHDOG}), 200
+
+
+@dev_bp.route("/api/dev/edit/unwatch", methods=["POST"])
+def dev_edit_unwatch():
+    uid, err = _dev_auth()
+    if err: return jsonify(err[0]), err[1]
+    stop_watcher(uid)
+    return jsonify({"ok": True}), 200
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# AI CHAT — streaming avec file ops temps réel
+# ══════════════════════════════════════════════════════════════════════════════
+
+@dev_bp.route("/api/dev/chat", methods=["POST"])
+def dev_chat():
+    """Chat IA DevSpace — simple, streaming, pas de tools."""
+    uid, err = _dev_auth()
+    if err: return jsonify(err[0]), err[1]
+    data = request.get_json(silent=True) or {}
+    messages = data.get("messages", [])
+    if not messages:
+        return jsonify({"error": "Messages requis"}), 400
 
     from core.config import PROVIDERS
     import requests as _req
@@ -978,50 +2730,133 @@ def dev_chat():
     if not api_keys:
         return jsonify({"error": "Aucune cle API configuree"}), 400
 
+    # Provider sélectionné par le mode (envoyé par le frontend)
+    requested_provider = data.get("provider", "")
     provider_key = None
-    for pk, pv in PROVIDERS.items():
-        if pv.get("local"):
-            continue
-        if api_keys.get(pv["name"]):
-            provider_key = pk
-            break
+    if requested_provider and requested_provider in PROVIDERS:
+        if api_keys.get(PROVIDERS[requested_provider]["name"]):
+            provider_key = requested_provider
+    if not provider_key:
+        for pk, pv in PROVIDERS.items():
+            if pv.get("local"):
+                continue
+            if api_keys.get(pv["name"]):
+                provider_key = pk
+                break
 
     if not provider_key:
         return jsonify({"error": "Aucun provider distant configure (cle API manquante)"}), 400
 
     provider = PROVIDERS[provider_key]
     api_key = api_keys[provider["name"]]
-    model = next((m for m in provider["models"] if m != "auto"), None) or "auto"
-    system_prompt = (data.get("system", "") or "").strip() or "Tu es un assistant de codage."
-
-    messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": msg}]
+    models = list(provider.get("models", {}).keys())
+    model = next((m for m in models if m != "auto"), None) or "auto"
 
     def generate():
+        """Stream un appel API simple, pas de ReAct, pas de tools."""
+        yield "data: " + json.dumps({"_model": model}) + "\n\n"
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-        if provider_key == "openrouter":
-            headers["HTTP-Referer"] = "https://mediatec.ci"
-            headers["X-Title"] = "DevSpace"
         payload = {"model": model, "messages": messages, "stream": True, "max_tokens": 4096}
+        r = None
         try:
-            with _req.post(provider["url"], json=payload, headers=headers, stream=True, timeout=120) as r:
-                r.raise_for_status()
-                for line in r.iter_lines():
-                    if not line:
-                        continue
-                    line = line.decode("utf-8")
-                    if line.startswith("data: "):
-                        d = line[6:].strip()
-                        if d == "[DONE]":
-                            yield "data: [DONE]\n\n"
-                            break
-                        try:
-                            chunk = json.loads(d)
-                            content = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
-                            if content:
-                                yield "data: " + json.dumps({"content": content}) + "\n\n"
-                        except json.JSONDecodeError:
-                            pass
+            r = _req.post(provider["url"], json=payload, headers=headers, stream=True, timeout=120)
+            r.raise_for_status()
+            for line in r.iter_lines():
+                if not line:
+                    continue
+                line = line.decode("utf-8")
+                if not line.startswith("data: "):
+                    continue
+                d = line[6:].strip()
+                if d == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(d)
+                except json.JSONDecodeError:
+                    continue
+                for choice in chunk.get("choices", []):
+                    delta = choice.get("delta", {})
+                    if delta.get("content"):
+                        yield "data: " + json.dumps({"content": delta["content"]}) + "\n\n"
         except Exception as e:
-            yield "data: " + json.dumps({"error": str(e)}) + "\n\n"
+            yield "data: " + json.dumps({"error": f"API error: {e}"}) + "\n\n"
+            return
+        finally:
+            if r:
+                r.close()
+        yield "data: [DONE]\n\n"
+
+    return Response(generate(), mimetype="text/event-stream")
+
+
+@dev_bp.route("/api/dev/marex", methods=["POST"])
+def dev_marex():
+    """Chat DevSpace via Marexcode — ReAct avec outils (Read, Write, Edit, Bash)."""
+    uid, err = _dev_auth()
+    if err: return jsonify(err[0]), err[1]
+    data = request.get_json(silent=True) or {}
+    messages = data.get("messages", [])
+    if not messages:
+        return jsonify({"error": "Messages requis"}), 400
+
+    # Dernier message utilisateur
+    user_msg = ""
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            user_msg = m.get("content", "")
+            break
+    if not user_msg:
+        return jsonify({"error": "Message utilisateur requis"}), 400
+
+    workspace = str(_workspace_dir(uid).resolve())
+
+    def generate():
+        yield "data: " + json.dumps({"_model": "marexcode (deepseek-v4-flash)"}) + "\n\n"
+        try:
+            proc = subprocess.Popen(
+                ["node", "/home/sam/Marexcode/dist/marex.js"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                cwd=workspace,
+                env={**os.environ, "MAREX_WORKSPACE": workspace},
+            )
+            out, err = proc.communicate(input=user_msg.encode("utf-8"), timeout=120)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            yield "data: " + json.dumps({"error": "Marexcode timeout"}) + "\n\n"
+            yield "data: [DONE]\n\n"
+            return
+        except Exception as e:
+            yield "data: " + json.dumps({"error": f"Marex error: {e}"}) + "\n\n"
+            yield "data: [DONE]\n\n"
+            return
+
+        # Stripper ANSI codes
+        import re as _re2
+        text = out.decode("utf-8", errors="replace")
+        text = _re2.sub(r"\x1b\[[0-9;]*m", "", text)
+        text = _re2.sub(r"\x1b\[[0-9;]*[HK]", "", text)
+        text = _re2.sub(r"\x1b\[[0-9]+[ABCD]", "", text)
+        text = _re2.sub(r"\r\n?", "\n", text)
+
+        # Enlever le banner (tout avant la 1ère ligne de réponse réelle)
+        lines = text.split("\n")
+        content_lines = [l for l in lines if l.strip() and "║" not in l and "╔" not in l and "╚" not in l and "█" not in l and not l.startswith("MAREX") and "━━━" not in l and "▸" not in l]
+        if content_lines:
+            text = "\n".join(content_lines)
+
+        text = text.strip()
+        if text:
+            yield "data: " + json.dumps({"content": text}) + "\n\n"
+        else:
+            err_text = err.decode("utf-8", errors="replace") if err else ""
+            if err_text:
+                err_text = _re2.sub(r"\x1b\[[0-9;]*m", "", err_text)
+                yield "data: " + json.dumps({"error": err_text[:500]}) + "\n\n"
+            else:
+                yield "data: " + json.dumps({"content": "(pas de réponse)"}) + "\n\n"
+
+        yield "data: [DONE]\n\n"
 
     return Response(generate(), mimetype="text/event-stream")
