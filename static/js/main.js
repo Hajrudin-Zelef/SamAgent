@@ -153,3 +153,62 @@ if ('serviceWorker' in navigator) {
       .catch(e => console.warn('[SW] error', e));
   });
 }
+
+async function openCompetences() {
+  hideInputBar(true);
+
+  const area = document.getElementById('chat-area');
+  const res = await fetch('/competences');
+  const html = await res.text();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const styles = doc.head.querySelectorAll('style');
+  area.innerHTML = '';
+  styles.forEach(s => area.appendChild(s.cloneNode(true)));
+  const wrap = document.createElement('div');
+  wrap.innerHTML = doc.body.innerHTML;
+  area.appendChild(wrap);
+  injectBackButton(area);
+}
+
+async function openMarexcode() {
+  hideInputBar(true);
+
+  const area = document.getElementById('chat-area');
+  const res = await fetch('/marexcode');
+  const html = await res.text();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const styles = doc.head.querySelectorAll('style');
+  area.innerHTML = '';
+  styles.forEach(s => area.appendChild(s.cloneNode(true)));
+  const wrap = document.createElement('div');
+  wrap.innerHTML = doc.body.innerHTML;
+  area.appendChild(wrap);
+  injectBackButton(area);
+}
+
+async function openDevspace() {
+  hideInputBar(true);
+
+  const area = document.getElementById('chat-area');
+  area.innerHTML = '<iframe src="/dev" style="width:100%;height:100%;border:none;"></iframe>';
+  injectBackButton(area);
+}
+
+function hideInputBar(hide) {
+  const bar = document.getElementById('input-bar');
+  if (bar) bar.style.display = hide ? 'none' : '';
+}
+
+function backToChat() {
+  hideInputBar(false);
+  const area = document.getElementById('chat-area');
+  renderChat();
+}
+
+function injectBackButton(area) {
+  const btn = document.createElement('div');
+  btn.innerHTML = '← Retour';
+  btn.style.cssText = 'display:inline-flex;width:fit-content;margin:12px 16px;padding:6px 12px;cursor:pointer;color:#fff;background:#161b22;border:1px solid #30363d;border-radius:8px;font-size:13px;';
+  btn.onclick = backToChat;
+  area.prepend(btn);
+}

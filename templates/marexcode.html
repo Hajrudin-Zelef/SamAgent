@@ -4,73 +4,123 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Marexcode — Documentation</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<script>window.tailwindConfig={darkMode:'class',theme:{extend:{colors:{brand:{DEFAULT:'#4f8ef7',light:'#7bb3ff'}}}}};</script>
 <style>
-body{font-family:'Geist','system-ui',sans-serif;background:#0d0d0e;color:#e2e2e5;line-height:1.7}
-pre{background:#161618;border:1px solid #28282d;border-radius:10px;padding:16px;overflow-x:auto;font-size:13px;color:#c9d1d9}
-code{background:rgba(79,142,247,.12);color:#7bb3ff;padding:1px 6px;border-radius:4px;font-size:.9em}
-pre code{background:transparent;color:inherit;padding:0;border-radius:0}
-h2{font-size:1.3em;font-weight:700;margin:2em 0 .8em;color:#fff;border-bottom:1px solid #28282d;padding-bottom:8px}
-h3{font-size:1.05em;font-weight:600;margin:1.5em 0 .5em;color:#e2e2e5}
+*{box-sizing:border-box}
+body{font-family:'Geist','system-ui',sans-serif;background:#0d0d0e;color:#c9c9cc;line-height:1.6;margin:0;font-size:14px}
+.wrap{max-width:820px;margin:0 auto;padding:48px 24px 80px}
+.hero{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.title{font-size:2rem;font-weight:700;color:#fff}
+.badge{font-size:12px;color:#9ca3af;background:#161618;padding:3px 10px;border-radius:6px;border:1px solid #28282d}
+.sub{color:#9ca3af;font-size:15px;margin:0 0 40px}
+h2{font-size:1.1rem;font-weight:600;color:#fff;margin:36px 0 14px;padding-bottom:10px;border-bottom:1px solid #232326}
+h3{font-size:0.95rem;font-weight:600;color:#e2e2e5;margin:22px 0 6px}
+p{color:#9ca3af;margin:0 0 10px;font-size:14px}
+.desc{font-size:13px;color:#6b7280}
+.usecase{font-size:12px;color:#52525b;margin-top:2px}
+pre{background:#161618;border:1px solid #232326;border-radius:8px;padding:14px 16px;overflow-x:auto;font-size:12.5px;color:#c9d1d9;margin:0 0 12px}
+code{background:rgba(79,142,247,.12);color:#7bb3ff;padding:1px 6px;border-radius:4px;font-size:.85em}
+pre code{background:transparent;color:inherit;padding:0}
+.accent{color:#22c55e;font-weight:600}
+.val{color:#e2e2e5}
+ul{color:#9ca3af;padding-left:20px;margin:8px 0;font-size:13.5px}
+li{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 4px}
+th{text-align:left;padding:8px 6px;color:#e2e2e5;font-weight:600;border-bottom:1px solid #232326}
+td{padding:8px 6px;border-bottom:1px solid #1a1a1c}
+.cmd-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;font-size:13px;margin-top:8px}
+.cmd-grid div{color:#c9c9cc}
+.status{font-size:12px;font-weight:500;margin:0 0 8px}
+.status.done{color:#22c55e}
+.status.wip{color:#fbbf24}
+.footer{margin-top:56px;padding-top:20px;border-top:1px solid #232326;text-align:center;color:#52525b;font-size:12px}
+@media(max-width:600px){.cmd-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body class="dark">
-<div class="max-w-4xl mx-auto px-6 py-10">
-  <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
-    <span style="font-size:2.5rem;font-weight:800;background:linear-gradient(135deg,#4f8ef7,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent">Marexcode</span>
-    <span style="font-size:.85rem;color:#6b7280;background:#161618;padding:2px 10px;border-radius:6px;border:1px solid #28282d">v2.0.0</span>
+<div class="wrap">
+
+  <div class="hero">
+    <span class="title">Marexcode</span>
+    <span class="badge">v2.0.0</span>
   </div>
-  <p style="color:#9ca3af;font-size:1.05rem;margin-bottom:2em">Terminal AI coding assistant — comme Claude Code. Agent IA en ligne de commande pour éditer du code, exécuter des commandes et orchestrer des tâches complexes.</p>
+  <p class="sub">Terminal AI coding assistant — agent IA en ligne de commande pour éditer du code, exécuter des commandes et orchestrer des tâches complexes.</p>
 
   <h2>Installation</h2>
-  <p style="color:#9ca3af;margin-bottom:12px">Prérequis : <span style="color:#e2e2e5">Node.js ≥ 18</span></p>
+  <p>Prérequis : <span class="val">Node.js ≥ 18</span></p>
   <pre>git clone https://github.com/Hajrudin-Zelef/Marexcode.git
 cd Marexcode
 npm install
 npm run build</pre>
-  <p style="color:#9ca3af;margin:12px 0 6px">Ajouter un alias dans son <span style="color:#e2e2e5">~/.bashrc</span> :</p>
+  <p>Ajouter un alias dans <span class="val">~/.bashrc</span> :</p>
   <pre>alias marex="node /chemin/vers/Marexcode/dist/marex.js"</pre>
-  <p style="color:#9ca3af;margin:12px 0 6px">Ou lancer directement :</p>
+  <p>Ou lancer directement :</p>
   <pre>MAREX_WORKSPACE=/mon/projet node /chemin/vers/Marexcode/dist/marex.js</pre>
 
   <h2>Configuration rapide</h2>
-  <p style="color:#9ca3af">Au premier lancement, Marexcode crée un fichier de config dans <span style="color:#e2e2e5">~/.config/marex-code/config.json</span>.</p>
-  <p style="color:#9ca3af">Utiliser <span style="color:#22c55e;font-weight:600">/config</span> dans l'interface pour choisir le provider et la clé API.</p>
-  <p style="color:#9ca3af">Ou créer un fichier <span style="color:#e2e2e5">.env</span> à la racine du projet :</p>
+  <p>Au premier lancement, Marexcode crée un fichier de config dans <span class="val">~/.config/marex-code/config.json</span>.</p>
+  <p>Utiliser <span class="accent">/config</span> dans l'interface pour choisir le provider et la clé API, ou créer un fichier <span class="val">.env</span> à la racine du projet :</p>
   <pre>DEEPSEEK_API_KEY=sk-votre-cle</pre>
 
   <h2>Utilisation</h2>
-  <p style="color:#9ca3af">Lancer Marexcode dans un terminal :</p>
+  <p>Lancer Marexcode dans un terminal :</p>
   <pre>marex</pre>
-  <p style="color:#9ca3af">Puis taper une instruction en langage naturel. Marexcode utilise des outils (Read, Write, Edit, Bash, etc.) automatiquement pour répondre.</p>
-
-  <p style="color:#9ca3af;margin-top:1em">Exemples :</p>
-  <ul style="color:#9ca3af;padding-left:1.2em">
-    <li><span style="color:#e2e2e5">"lis le fichier config.py"</span> → utilise Read</li>
-    <li><span style="color:#e2e2e5">"ajoute une fonction de validation"</span> → lit, édite, vérifie</li>
-    <li><span style="color:#e2e2e5">"explique ce projet"</span> → explore le workspace</li>
-    <li><span style="color:#e2e2e5">@fichier.py</span> → référence un fichier dans le prompt</li>
+  <p>Puis taper une instruction en langage naturel. Marexcode utilise des outils (Read, Write, Edit, Bash, etc.) automatiquement pour répondre.</p>
+  <ul>
+    <li><span class="val">"lis le fichier config.py"</span> → utilise Read</li>
+    <li><span class="val">"ajoute une fonction de validation"</span> → lit, édite, vérifie</li>
+    <li><span class="val">"explique ce projet"</span> → explore le workspace</li>
+    <li><span class="val">@fichier.py</span> → référence un fichier dans le prompt</li>
   </ul>
 
   <h2>Commandes disponibles</h2>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px">
-    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/config</span> Changer la configuration</div>
-    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/model</span> Changer de modèle</div>
-    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/clear</span> Effacer l'historique</div>
-    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/retry</span> Rejouer le dernier message</div>
-    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/save /load</span> Sauvegarder/charger</div>
-    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/stats</span> Statistiques</div>
-    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/agent run</span> Pipeline multi-agents</div>
-    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/tasks</span> Gestion de tâches</div>
+  <div class="cmd-grid">
+    <div><span class="accent">/config</span> — changer la configuration</div>
+    <div><span class="accent">/model</span> — changer de modèle</div>
+    <div><span class="accent">/clear</span> — effacer l'historique</div>
+    <div><span class="accent">/retry</span> — rejouer le dernier message</div>
+    <div><span class="accent">/save /load</span> — sauvegarder / charger</div>
+    <div><span class="accent">/stats</span> — statistiques</div>
+    <div><span class="accent">/agent run</span> — pipeline multi-agents</div>
+    <div><span class="accent">/tasks</span> — gestion de tâches</div>
   </div>
 
   <h2>Utiliser dans DevSpace</h2>
-  <p style="color:#9ca3af">Dans SamAgent DevSpace, sélectionner le mode <span style="color:#22c55e;font-weight:600">DevSpace Coder</span>. Le chat utilise alors Marexcode en backend avec accès aux outils et au workspace.</p>
+  <p>Dans SamAgent DevSpace, sélectionner le mode <span class="accent">DevSpace Coder</span>. Le chat utilise alors Marexcode en backend avec accès aux outils et au workspace.</p>
 
-  <div style="margin-top:3em;padding-top:1.5em;border-top:1px solid #28282d;text-align:center;color:#6b7280;font-size:12px">
-    Marexcode v2.0.0 — Marexsoft Corporation
-  </div>
+  <h2>Compétences <span class="status done" style="display:inline;margin:0">6 actives</span></h2>
+  <table>
+    <tr><th>Compétence</th><th>Description</th></tr>
+    <tr><td class="accent">Personnel</td><td>Compétences personnalisées</td></tr>
+    <tr><td class="accent">Word Documents</td><td>Créer, lire et modifier des documents Word (.docx)</td></tr>
+    <tr><td class="accent">PDFs</td><td>Créer, fusionner, diviser et extraire des PDFs</td></tr>
+    <tr><td class="accent">Presentations</td><td>Créer, lire et modifier des présentations PowerPoint (.pptx)</td></tr>
+    <tr><td class="accent">Skill Creator</td><td>Créer de nouvelles compétences personnalisées via conversation</td></tr>
+    <tr><td class="accent">Spreadsheets</td><td>Créer, lire et modifier des fichiers de tableur (.xlsx, .csv)</td></tr>
+  </table>
+
+  <h3>Word Documents</h3>
+  <p class="desc">Génère des documents professionnels (rapports, lettres, propositions commerciales) à partir de zéro, ou lit et modifie des fichiers Word existants. Titres, listes, tableaux, style cohérent, export .docx.</p>
+  <p class="usecase">Cas d'usage : contrats, CV, procédures standardisées, rédaction structurée</p>
+
+  <h3>PDFs</h3>
+  <p class="desc">Extrait texte et données de fichiers PDF, fusionne plusieurs documents, fractionne les fichiers volumineux, ou crée de nouveaux PDF. Lit des documents numérisés et extrait chiffres clés et tableaux.</p>
+  <p class="usecase">Cas d'usage : factures, contrats, articles de recherche, documents juridiques</p>
+
+  <h3>Skill Creator</h3>
+  <p class="desc">Crée des compétences personnalisées pour ajouter de nouvelles capacités à l'agent. Définit le rôle, les consignes comportementales, les outils. Génère automatiquement le fichier SKILL.md.</p>
+  <p class="usecase">Cas d'usage : assistants spécialisés, normes de programmation, automatisation de workflows</p>
+
+  <h2>Connecteurs <span class="status wip" style="display:inline;margin:0">en développement</span></h2>
+  <table>
+    <tr><th>Connecteur</th><th>Description</th></tr>
+    <tr><td class="accent">Word Documents</td><td>Créer, lire et modifier des documents Word (.docx)</td></tr>
+    <tr><td class="accent">PDFs</td><td>Créer, fusionner, diviser et extraire des PDFs</td></tr>
+    <tr><td class="accent">Skill Creator</td><td>Créer des compétences personnalisées pour fichiers de code</td></tr>
+    <tr><td class="accent">Code Files</td><td>Créer des fichiers de code (.py, .js, .ts, .html, .css)</td></tr>
+    <tr><td class="accent">CLI / Switch / Router</td><td>Créer des fichiers CLI, routeurs, switchs — toutes marques</td></tr>
+  </table>
+
+  <div class="footer">Marexcode v2.0.0 — Marexsoft Corporation</div>
 </div>
 </body>
 </html>
