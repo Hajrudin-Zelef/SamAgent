@@ -13,7 +13,26 @@ function toast(msg,type='info'){
 }
 
 // ── Auth (standalone DevSpace) ──────────────────────────────────────────────
+function checkDevPass() {
+  const input = document.getElementById('dev-password');
+  const err = document.getElementById('dev-pass-error');
+  if (typeof DEVSPACE_PASS !== 'undefined' && input.value === DEVSPACE_PASS) {
+    err.style.display = 'none';
+    input.value = '';
+    sessionStorage.setItem('devspace_pass', '1');
+    checkAuth();
+  } else {
+    err.style.display = 'block';
+    input.focus();
+    input.select();
+  }
+}
 async function checkAuth() {
+  if (sessionStorage.getItem('devspace_pass') !== '1') {
+    document.getElementById('login-screen').style.display = 'flex';
+    document.getElementById('dev-password')?.focus();
+    return;
+  }
   try {
     const r = await fetch('/api/check_session');
     const d = await r.json();
@@ -30,7 +49,6 @@ async function checkAuth() {
     document.getElementById('login-screen').style.display = 'flex';
   }
 }
-function doLogin() { window.location.href = '/'; }
 
 const DEV_VAULT_HISTORY_KEY = 'nev-devvault-history';
 const CHAT_RIGHT_HISTORY_KEY = 'nev-chatright-history';
@@ -1874,7 +1892,14 @@ makeResizeHandle('resize-ctx-chat', document.querySelector('#right-panel > div:f
 const NEV_OPTS_KEY = 'nev-coder-opts';
 let nevOpts = {markdown:true,autotitle:true,codectx:true,autoscroll:true,timestamps:false,codelimit:2000,fontsize:12,density:'normal'};
 try { Object.assign(nevOpts, JSON.parse(localStorage.getItem(NEV_OPTS_KEY)||'{}')); } catch(e) {}
-function saveNevOpts() { localStorage.setItem(NEV_OPTS_KEY, JSON.stringify(nevOpts)); }
+function saveNevOpts() {
+  localStorage.setItem(NEV_OPTS_KEY, JSON.stringify(nevOpts));
+  fetch('/api/prefs', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({'nev_opts': JSON.stringify(nevOpts)}), signal:AbortSignal.timeout(3000)}).catch(()=>{});
+}
+// Load DevSpace opts from server
+fetch('/api/prefs', {signal:AbortSignal.timeout(3000)}).then(r=>r.json()).then(d=>{
+  if (d && d.nev_opts) { try { Object.assign(nevOpts, JSON.parse(d.nev_opts)); localStorage.setItem(NEV_OPTS_KEY, JSON.stringify(nevOpts)); } catch(e){} }
+}).catch(()=>{});
 
 function toggleNevSettings() {
   const p = document.getElementById('nev-settings-panel');

@@ -81,10 +81,17 @@ document.addEventListener('pointerdown', e => {
   if (!e.target.closest('.conv-menu-btn') && !e.target.closest('.conv-menu-dropdown'))
     closeAllConvMenus();
 });
+let _convSearchQuery = "";
+function filterConvs(q) {
+  _convSearchQuery = q.toLowerCase().trim();
+  renderConvList();
+}
 function renderConvList() {
   const el = document.getElementById("conv-list");
   el.innerHTML = "";
-  const entries = Object.entries(conversations);
+  const entries = Object.entries(conversations).filter(([,c]) =>
+    !_convSearchQuery || c.title.toLowerCase().includes(_convSearchQuery)
+  );
   const favorites = entries.filter(([,c]) => c.favorited);
   const others = entries.filter(([,c]) => !c.favorited);
 
@@ -151,9 +158,24 @@ function clearHistory() {
 function loadLocalConvs() {
   try { const s=localStorage.getItem("mt_convs"); if(s) conversations=JSON.parse(s); } catch(e){}
 }
+function updateStorageMeter() {
+  const el = document.getElementById('storage-meter');
+  if (!el) return;
+  try {
+    const raw = JSON.stringify(conversations);
+    const bytes = raw.length;
+    const used = (bytes / (20 * 1024 * 1024) * 100).toFixed(1);
+    const mb = (bytes / (1024 * 1024)).toFixed(1);
+    el.querySelector('.fill').style.width = Math.min(parseFloat(used), 100) + '%';
+    el.querySelector('.label').textContent = mb + ' Mo / 20 Mo';
+    el.querySelector('.fill').style.background = parseFloat(used) > 60 ? '#f87171' : parseFloat(used) > 35 ? '#fbbf24' : 'var(--color-brand)';
+  } catch(e) {}
+}
+
 function persistConvs() {
   try { localStorage.setItem("mt_convs", JSON.stringify(conversations)); } catch(e){}
   saveServerConvs();
+  updateStorageMeter();
 }
 
 // ── SERVER SYNC ──────────────────────────────────────────────

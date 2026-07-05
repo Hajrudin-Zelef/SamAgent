@@ -43,16 +43,21 @@ try{document.querySelector('meta[name="theme-color"]').content=h;}catch(e){}
 </script>
 <script>
 var require = { paths: { vs: '{{ url_for("static", filename="js/vs") }}' } };
+var DEVSPACE_PASS = '{{ dev_pass }}';
 </script>
 <script src="{{ url_for('static', filename='js/vs/loader.min.js') }}"></script>
 </head>
 <body class="dark bg-dark-900 text-gray-100" style="height:100dvh;overflow:hidden">
-<div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center" style="display:none;background:#0a0b0d">
+<div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center" style="display:flex;background:#0a0b0d">
 <div id="login-box">
 <h2>DevSpace</h2>
-<div class="sub">Espace de développement SamAgent</div>
-<p>Tu dois être connecté pour accéder à DevSpace.</p>
-<button onclick="doLogin()">Aller à l'accueil</button>
+<div class="sub">Espace de développement sécurisé</div>
+<p>Entrez le mot de passe pour accéder à DevSpace.</p>
+<input id="dev-password" type="password" placeholder="Mot de passe"
+  style="width:100%;padding:10px;border-radius:10px;background:#1c1f24;border:1px solid #2a2d33;color:#e2e2e5;font-size:13px;outline:none;margin-bottom:12px;box-sizing:border-box;font-family:inherit"
+  onkeydown="if(event.key==='Enter')checkDevPass()"/>
+<div id="dev-pass-error" style="color:#f87171;font-size:12px;margin-bottom:10px;display:none">Mot de passe incorrect</div>
+<button onclick="checkDevPass()" style="width:100%;padding:10px;border-radius:10px;background:var(--color-brand);color:#fff;font-weight:600;font-size:13px;border:none;cursor:pointer;transition:.2s">Entrer</button>
 </div>
 </div>
 <div id="dev-vault" class="flex flex-col h-full">

@@ -182,11 +182,15 @@
     <div class="sidebar-header">
       <div class="sidebar-brand">
         <div class="brand-icon"><img src="/static/img/logo.svg" alt="logo" style="width:36px;height:36px;object-fit:contain;"></div>
-        <div style="display:flex;flex-direction:column;gap:1px;"><span class="brand-text">SamAgent</span><span style="font-size:.55rem;color:var(--text3);letter-spacing:0.04em;">by marexsoft corporation</span></div>
+        <div style="display:flex;flex-direction:column;gap:1px;"><span class="brand-text">SamAgent</span><span style="font-size:.55rem;color:#fff;letter-spacing:0.04em;">by marexsoft corporation</span></div>
       </div>
-      <div onclick="window.open('/dev','_blank')" style="display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:pointer;border-radius:8px;color:var(--text2);font-size:.78rem;font-weight:500;transition:all .12s ease" onmouseover="this.style.background='var(--cur-bg3)';this.style.color='var(--text)'" onmouseout="this.style.background='transparent';this.style.color='var(--text2)'">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="width:15px;height:15px;flex-shrink:0"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+      <div onclick="window.open('/dev','_blank')" style="display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:pointer;border-radius:8px;color:#fff;font-size:.9rem;font-weight:500;transition:all .12s ease" onmouseover="this.style.background='var(--cur-bg3)'" onmouseout="this.style.background='transparent';this.style.color='#fff'">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="width:17px;height:17px;flex-shrink:0"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
         DevSpace
+      </div>
+      <div onclick="window.open('/marexcode','_blank')" style="display:flex;align-items:center;gap:8px;padding:4px 10px;cursor:pointer;border-radius:8px;color:#fff;font-size:.85rem;font-weight:500;transition:all .12s ease" onmouseover="this.style.background='var(--cur-bg3)'" onmouseout="this.style.background='transparent';this.style.color='#fff'">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="width:15px;height:15px;flex-shrink:0"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        Marexcode
       </div>
       <button class="btn-new" onclick="newConv()" style="margin-top:6px">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
@@ -195,7 +199,18 @@
         Nouvelle conversation
       </button>
     </div>
+    <div style="padding:6px 10px 0">
+      <input id="conv-search" type="text" placeholder="Rechercher conversation…"
+        oninput="filterConvs(this.value)"
+        style="width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:11px;color:#fff;outline:none;font-family:inherit;box-sizing:border-box"/>
+    </div>
     <div class="conv-list" id="conv-list"></div>
+    <div id="storage-meter" style="padding:6px 12px 0;display:flex;align-items:center;gap:6px">
+      <div style="flex:1;height:3px;background:#2a2d33;border-radius:3px;overflow:hidden">
+        <div class="fill" style="width:0%;height:100%;background:var(--color-brand);border-radius:3px;transition:width .4s"></div>
+      </div>
+      <span class="label" style="font-size:9px;color:#5a5a62;font-family:Geist Mono,monospace;white-space:nowrap">0 Mo / 20 Mo</span>
+    </div>
     <div class="sidebar-footer">
       <div class="footer-row">
         <button class="btn-icon" id="theme-btn" onclick="toggleTheme()" title="Clair / Sombre">

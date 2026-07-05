@@ -7,6 +7,38 @@ from core.config import email_to_conv_path
 
 convs_bp = Blueprint("convs", __name__)
 CONVS_LOCK = threading.Lock()
+_MAX_SIZE = 20 * 1024 * 1024        # 20 Mo max
+_TRIGGER_SIZE = int(_MAX_SIZE * 0.6)  # 12 Mo = seuil compression
+
+def _compress(convs):
+    """Compresse les conversations si taille > 60% du quota."""
+    for cid in list(convs.keys()):
+        conv = convs[cid]
+        msgs = conv.get("messages", [])
+        if not msgs:
+            # Purge les conversations vides
+            del convs[cid]
+            continue
+        # Tronquer chaque message à 500 caractères max
+        for m in msgs:
+            if isinstance(m.get("content"), str) and len(m["content"]) > 500:
+                m["content"] = m["content"][:500] + "…"
+        # Garder max 15 derniers messages par conversation
+        if len(msgs) > 15:
+            conv["messages"] = msgs[-15:]
+    # Garder max 30 conversations
+    keys = sorted(convs.keys(), reverse=True)[:30]
+    for k in list(convs.keys()):
+        if k not in keys:
+            del convs[k]
+    return convs
+
+def _check_size(convs, path):
+    """Vérifie la taille et compress si nécessaire."""
+    raw = json.dumps({"conversations": convs}, ensure_ascii=False).encode()
+    if len(raw) > _TRIGGER_SIZE:
+        convs = _compress(convs)
+    return convs
 
 
 @convs_bp.route("/api/convs", methods=["GET"])
@@ -33,6 +65,9 @@ def api_convs_save():
     body = request.json or {}
     convs = body.get("conversations", {})
     path = email_to_conv_path(email)
+
+    convs = _check_size(convs, path)
+
     tmp = path + ".tmp"
     with CONVS_LOCK:
         with open(tmp, "w") as f:

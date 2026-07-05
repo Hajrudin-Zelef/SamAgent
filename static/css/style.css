@@ -342,12 +342,12 @@ input[type="password"]::-ms-clear { display: none; }
   transform: scale(1.1) rotate(-4deg);
 }
 .brand-icon img { width: 34px; height: 34px; object-fit: contain; }
-.brand-text { font-size: .78rem; font-weight: 700; letter-spacing: 0.06em; color: var(--text3); text-transform: uppercase; }
+.brand-text { font-size: .78rem; font-weight: 700; letter-spacing: 0.06em; color: #fff; text-transform: uppercase; }
 .btn-new {
   width: 100%; padding: 10px 14px;
   border-radius: 12px; border: 1px solid var(--border2);
   background: linear-gradient(135deg, rgba(118,185,0,0.08), rgba(118,185,0,0.04));
-  color: var(--text2);
+  color: #fff;
   cursor: pointer; font-size: .82rem; font-family: var(--font); font-weight: 500;
   transition: var(--trans);
   display: flex; align-items: center; gap: 9px;
@@ -363,7 +363,7 @@ input[type="password"]::-ms-clear { display: none; }
 }
 .btn-new:hover::after { transform: translateX(100%); }
 .btn-new:hover {
-  border-color: rgba(118,185,0,0.5); color: var(--accent2);
+  border-color: rgba(118,185,0,0.5); color: #fff;
   background: rgba(118,185,0,0.12);
   box-shadow: 0 4px 20px rgba(118,185,0,0.2), inset 0 1px 0 rgba(255,255,255,0.08);
   transform: translateY(-1px);
@@ -373,7 +373,7 @@ input[type="password"]::-ms-clear { display: none; }
 .conv-list { flex: 1; overflow-y: auto; padding: 8px 6px; }
 .conv-section-label {
   font-size: .65rem; font-weight: 700; letter-spacing: 0.1em;
-  color: var(--text3); text-transform: uppercase;
+  color: #fff; text-transform: uppercase;
   padding: 10px 10px 4px; margin-top: 4px;
 }
 .conv-item {

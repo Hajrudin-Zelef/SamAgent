@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Marexcode — Documentation</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>window.tailwindConfig={darkMode:'class',theme:{extend:{colors:{brand:{DEFAULT:'#4f8ef7',light:'#7bb3ff'}}}}};</script>
+<style>
+body{font-family:'Geist','system-ui',sans-serif;background:#0d0d0e;color:#e2e2e5;line-height:1.7}
+pre{background:#161618;border:1px solid #28282d;border-radius:10px;padding:16px;overflow-x:auto;font-size:13px;color:#c9d1d9}
+code{background:rgba(79,142,247,.12);color:#7bb3ff;padding:1px 6px;border-radius:4px;font-size:.9em}
+pre code{background:transparent;color:inherit;padding:0;border-radius:0}
+h2{font-size:1.3em;font-weight:700;margin:2em 0 .8em;color:#fff;border-bottom:1px solid #28282d;padding-bottom:8px}
+h3{font-size:1.05em;font-weight:600;margin:1.5em 0 .5em;color:#e2e2e5}
+</style>
+</head>
+<body class="dark">
+<div class="max-w-4xl mx-auto px-6 py-10">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+    <span style="font-size:2.5rem;font-weight:800;background:linear-gradient(135deg,#4f8ef7,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent">Marexcode</span>
+    <span style="font-size:.85rem;color:#6b7280;background:#161618;padding:2px 10px;border-radius:6px;border:1px solid #28282d">v2.0.0</span>
+  </div>
+  <p style="color:#9ca3af;font-size:1.05rem;margin-bottom:2em">Terminal AI coding assistant — comme Claude Code. Agent IA en ligne de commande pour éditer du code, exécuter des commandes et orchestrer des tâches complexes.</p>
+
+  <h2>Installation</h2>
+  <p style="color:#9ca3af;margin-bottom:12px">Prérequis : <span style="color:#e2e2e5">Node.js ≥ 18</span></p>
+  <pre>git clone https://github.com/Hajrudin-Zelef/Marexcode.git
+cd Marexcode
+npm install
+npm run build</pre>
+  <p style="color:#9ca3af;margin:12px 0 6px">Ajouter un alias dans son <span style="color:#e2e2e5">~/.bashrc</span> :</p>
+  <pre>alias marex="node /chemin/vers/Marexcode/dist/marex.js"</pre>
+  <p style="color:#9ca3af;margin:12px 0 6px">Ou lancer directement :</p>
+  <pre>MAREX_WORKSPACE=/mon/projet node /chemin/vers/Marexcode/dist/marex.js</pre>
+
+  <h2>Configuration rapide</h2>
+  <p style="color:#9ca3af">Au premier lancement, Marexcode crée un fichier de config dans <span style="color:#e2e2e5">~/.config/marex-code/config.json</span>.</p>
+  <p style="color:#9ca3af">Utiliser <span style="color:#22c55e;font-weight:600">/config</span> dans l'interface pour choisir le provider et la clé API.</p>
+  <p style="color:#9ca3af">Ou créer un fichier <span style="color:#e2e2e5">.env</span> à la racine du projet :</p>
+  <pre>DEEPSEEK_API_KEY=sk-votre-cle</pre>
+
+  <h2>Utilisation</h2>
+  <p style="color:#9ca3af">Lancer Marexcode dans un terminal :</p>
+  <pre>marex</pre>
+  <p style="color:#9ca3af">Puis taper une instruction en langage naturel. Marexcode utilise des outils (Read, Write, Edit, Bash, etc.) automatiquement pour répondre.</p>
+
+  <p style="color:#9ca3af;margin-top:1em">Exemples :</p>
+  <ul style="color:#9ca3af;padding-left:1.2em">
+    <li><span style="color:#e2e2e5">"lis le fichier config.py"</span> → utilise Read</li>
+    <li><span style="color:#e2e2e5">"ajoute une fonction de validation"</span> → lit, édite, vérifie</li>
+    <li><span style="color:#e2e2e5">"explique ce projet"</span> → explore le workspace</li>
+    <li><span style="color:#e2e2e5">@fichier.py</span> → référence un fichier dans le prompt</li>
+  </ul>
+
+  <h2>Commandes disponibles</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px">
+    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/config</span> Changer la configuration</div>
+    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/model</span> Changer de modèle</div>
+    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/clear</span> Effacer l'historique</div>
+    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/retry</span> Rejouer le dernier message</div>
+    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/save /load</span> Sauvegarder/charger</div>
+    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/stats</span> Statistiques</div>
+    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/agent run</span> Pipeline multi-agents</div>
+    <div style="color:#e2e2e5"><span style="color:#22c55e;font-weight:600">/tasks</span> Gestion de tâches</div>
+  </div>
+
+  <h2>Utiliser dans DevSpace</h2>
+  <p style="color:#9ca3af">Dans SamAgent DevSpace, sélectionner le mode <span style="color:#22c55e;font-weight:600">DevSpace Coder</span>. Le chat utilise alors Marexcode en backend avec accès aux outils et au workspace.</p>
+
+  <div style="margin-top:3em;padding-top:1.5em;border-top:1px solid #28282d;text-align:center;color:#6b7280;font-size:12px">
+    Marexcode v2.0.0 — Marexsoft Corporation
+  </div>
+</div>
+</body>
+</html>

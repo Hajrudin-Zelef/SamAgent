@@ -482,6 +482,7 @@ function loadAccountInfo() {
 }
 function saveDisplayName(val) {
   try { localStorage.setItem("sam_display_name", val); } catch(e) {}
+  _syncPrefsToServer();
 }
 
 // ── Général : instructions personnalisées ───────────────
@@ -494,6 +495,7 @@ function loadCustomInstructions() {
 }
 function onInstructionsInput(val) {
   try { localStorage.setItem("sam_custom_instructions", val); } catch(e) {}
+  _syncPrefsToServer();
   updateInstructionsStatus(val);
   window._customInstructions = val.trim() || undefined;
 }
@@ -537,12 +539,14 @@ function setFontSize(val) {
   document.documentElement.style.setProperty("--user-font-scale", (val/100));
   document.body.style.fontSize = (17 * (val/100)) + "px";
   try { localStorage.setItem("sam_font_size", val); } catch(e) {}
+  _syncPrefsToServer();
 }
 function setDensity(mode) {
   document.getElementById("s-density-compact").classList.toggle("active", mode === "compact");
   document.getElementById("s-density-comfortable").classList.toggle("active", mode === "comfortable");
   document.body.classList.toggle("density-compact", mode === "compact");
   try { localStorage.setItem("sam_density", mode); } catch(e) {}
+  _syncPrefsToServer();
 }
 function buildSettingsPalette() {
   const grid = document.getElementById("s-palette-grid");
@@ -573,6 +577,7 @@ function applySettingsAccent(hex, el) {
   }
   document.documentElement.style.setProperty("--accent", hex);
   try { localStorage.setItem("sam_accent", hex); } catch(e) {}
+  _syncPrefsToServer();
 }
 
 // ── Fournisseurs ─────────────────────────────────────────
@@ -751,13 +756,41 @@ function loadPreferences() {
 }
 function saveLanguagePref(val) {
   try { localStorage.setItem("sam_language", val); } catch(e) {}
+  _syncPrefsToServer();
   showToast("Langue définie : " + (val === "fr" ? "Français" : val === "en" ? "English" : "Español"));
 }
 function toggleSound(checked) {
   try { localStorage.setItem("sam_sound_enabled", checked ? "true" : "false"); } catch(e) {}
+  _syncPrefsToServer();
 }
 function toggleEnterSend(checked) {
   try { localStorage.setItem("sam_enter_send", checked ? "true" : "false"); } catch(e) {}
+  _syncPrefsToServer();
+}
+
+// ── Préférences persistées (localStorage + serveur) ─────
+const _PREFS_KEYS = ["sam_font_size","sam_density","sam_language","sam_sound_enabled","sam_enter_send","sam_display_name","sam_custom_instructions","sam_memory_enabled","sam_accent","mt_theme","sam_local_engine"];
+
+function _collectPrefs() {
+  const p = {};
+  for (const k of _PREFS_KEYS) {
+    try { const v = localStorage.getItem(k); if (v !== null) p[k] = v; } catch(e) {}
+  }
+  return p;
+}
+function _syncPrefsToServer() {
+  const p = _collectPrefs();
+  fetch('/api/prefs', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p), signal:AbortSignal.timeout(3000)}).catch(()=>{});
+}
+function _loadPrefsFromServer() {
+  fetch('/api/prefs', {signal:AbortSignal.timeout(3000)}).then(r=>r.json()).then(data => {
+    if (!data || data.error) return;
+    for (const [k, v] of Object.entries(data)) {
+      if (v && _PREFS_KEYS.includes(k)) {
+        try { localStorage.setItem(k, v); } catch(e) {}
+      }
+    }
+  }).catch(()=>{});
 }
 
 // ── INIT ───────────────────────────────────────────────
@@ -773,6 +806,7 @@ function initApp() {
   document.getElementById("cd-effort-label").textContent = _EFFORT_NAMES[_effort];
   document.getElementById("cd-search-label").textContent = "Standard";
   if (!document.body.classList.contains("light")) document.getElementById("config-dropdown").classList.add("dark");
+  _loadPrefsFromServer();
   loadLocalConvs();
   // Don't create a blank conversation if conversations already exist
   const convIds = Object.keys(conversations);
@@ -783,14 +817,22 @@ function initApp() {
   } else {
     newConv();
   }
-  // Merge conversations from server (other devices)
+  // Sync conversations from server (source of truth)
   fetchServerConvs().then(serverConvs => {
     if (serverConvs && Object.keys(serverConvs).length > 0) {
       let changed = false;
-      for (const [id, conv] of Object.entries(serverConvs)) {
-        if (!conversations[id]) {
-          conversations[id] = conv;
+      for (const [id, srv] of Object.entries(serverConvs)) {
+        const local = conversations[id];
+        if (!local) {
+          conversations[id] = srv;
           changed = true;
+        } else {
+          const srvMsgs = (srv.messages || []).length;
+          const localMsgs = (local.messages || []).length;
+          if (srvMsgs > localMsgs) {
+            conversations[id] = srv;
+            changed = true;
+          }
         }
       }
       if (changed) {
@@ -802,6 +844,7 @@ function initApp() {
         }
       }
     }
+    updateStorageMeter();
   });
   autoResize(); buildPalette(); loadSavedTheme();
 }
