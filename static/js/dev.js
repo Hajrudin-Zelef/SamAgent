@@ -67,7 +67,7 @@ const _MODES = [
   { key: "moyen",     alias: "Moyen",     provider: "openrouter" },
   { key: "raisonner", alias: "Raisonner", provider: "deepseek" },
   { key: "coder",     alias: "Coder",     provider: "local" },
-  { key: "marex",     alias: "Marex",     provider: "deepseek" },
+  { key: "devspace-coder", alias: "DevSpace Coder", provider: "deepseek" },
 ];
 let _currentMode = _MODES[0];
 let _currentEffort = "medium";
@@ -1647,27 +1647,36 @@ async function aiSend(retryMsg) {
   if (typeof retryMsg !== 'string') addAiMsg('user', escHtml(msg));
   saveDevVaultHistory();
   const messages = [{role:"system", content: "Tu es un assistant AI serviable et concis. Réponds en français."}, {role:"user", content: msg}];
-  const _THINK_PHRASES = [
-    "Discombobulating", "Lollygagging", "Recalibrating", "Gibberishing",
-    "Bamboozling", "Frankensteining", "Noodling", "Boondoggling",
-    "Flibbertigibbeting", "Codswalloping", "Malarkeying", "Widdershining",
-    "Kerfuffling", "Gubbinsing", "Jiggery-pokering", "Flummoxing",
-    "Brouhahaing", "Canoodling", "Discombulating", "Skedaddling",
-    "Tarnationing", "Dillydallying", "Spatchcocking", "Catawampussing",
-    "Snollygostering", "Gobbledegooking", "Absquatulating", "Fiddlesticksing"
+  const _THINK_WORDS = [
+    "Neuromancien", "Synapse", "Cortex", "Logique", "Flux",
+    "Noyau", "Tension", "Spectre", "Prisme", "Onde",
+    "Pixel", "Vecteur", "Signal", "Rythme", "Echo",
+    "Mirage", "Fusion", "Sonde", "Trame", "Nébuleuse",
+    "Éther", "Glyphe", "Mémoire", "Grain", "Éclat"
   ];
-  const thinkEl = addAiMsg('ai', '<div class="ai-thinking"><span class="ai-think-dot"></span><span class="ai-think-text">' + _THINK_PHRASES[Math.floor(Math.random() * _THINK_PHRASES.length)] + '… <span class="ai-think-time">0s</span></span></div>');
+  const thinkEl = addAiMsg('ai', '<div class="ai-thinking"><span class="ai-think-dot"></span><span class="ai-think-text"><span class="ai-think-word">' + _THINK_WORDS[Math.floor(Math.random() * _THINK_WORDS.length)] + '</span><span class="ai-think-time"> 0s · ↓ 0 tokens · thinking</span></span></div>');
   const _thinkStart = Date.now();
   const _thinkTimer = setInterval(() => {
     const s = Math.floor((Date.now() - _thinkStart) / 1000);
     const el = thinkEl && thinkEl.querySelector('.ai-think-time');
-    if (el) el.textContent = s + 's';
+    if (el) el.textContent = ' ' + s + 's · ↓ ' + _tokenCount + ' tokens · thinking';
+    const w = thinkEl && thinkEl.querySelector('.ai-think-word');
+    if (w && !full) {
+      w.classList.remove('think-word-in');
+      w.classList.add('think-word-out');
+      setTimeout(() => {
+        w.textContent = _THINK_WORDS[Math.floor(Math.random() * _THINK_WORDS.length)];
+        w.classList.remove('think-word-out');
+        w.classList.add('think-word-in');
+      }, 150);
+    }
   }, 500);
   _aiAbortController = new AbortController();
   _setSendUiState(true);
   let full = '';
+  let _tokenCount = 0;
   try {
-    const isMarex = _currentMode.key === 'marex';
+    const isMarex = _currentMode.key === 'devspace-coder';
     const r = await fetch(isMarex ? '/api/dev/marex' : '/api/dev/chat', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: isMarex
@@ -1692,7 +1701,16 @@ async function aiSend(retryMsg) {
         try {
           const obj = JSON.parse(d);
           if (obj.error) { thinkEl.innerHTML = '<span class="text-red-400">' + escHtml(obj.error) + '</span>'; full = '__error__'; break; }
-          if (obj.content) { clearInterval(_thinkTimer); full += obj.content; thinkEl.innerHTML = marked.parse(full); }
+          if (obj.content) { clearInterval(_thinkTimer); _tokenCount += obj.content.split(/\s+/).filter(Boolean).length; full += obj.content; const _tl = thinkEl.querySelector('.ai-think-log'); if(_tl){let cr=thinkEl.querySelector('.ai-think-response');if(!cr){cr=document.createElement('div');cr.className='ai-think-response';_tl.after(cr);}cr.innerHTML=marked.parse(full);}else{thinkEl.innerHTML=marked.parse(full);} }
+          if (obj.type === 'thinking' && !thinkEl.querySelector('.ai-think-log')) {
+            const d = document.createElement('details');
+            d.className = 'ai-think-log';
+            d.style.cssText = 'margin:6px 0 2px;font-size:10px;color:#6b7280;opacity:.6';
+            d.innerHTML = '<summary style="cursor:pointer;user-select:none;font-size:10px;color:var(--color-brand)">⚙ réflexion</summary><pre style="margin:3px 0 0;white-space:pre-wrap;font-size:10px;line-height:1.35;color:#52525b"></pre>';
+            thinkEl.appendChild(d);
+          }
+          const _thinkPre = thinkEl && thinkEl.querySelector('.ai-think-log pre');
+          if (obj.type === 'thinking' && _thinkPre) _thinkPre.textContent = obj.content;
           // File operations (temps réel)
           if (obj.type === 'file_created' || obj.type === 'file_edited') {
             loadTree();

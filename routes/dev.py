@@ -2719,6 +2719,43 @@ def dev_chat():
     if not messages:
         return jsonify({"error": "Messages requis"}), 400
 
+    # Mémoire RAM+Redis pour DevSpace chat normal
+    _chat_ram = getattr(dev_chat, "_ram", {})
+    if not hasattr(dev_chat, "_ram"):
+        dev_chat._ram = {}
+        _chat_ram = dev_chat._ram
+    import redis as _redis_mod
+    _chat_redis = getattr(dev_chat, "_redis", None)
+    if not _chat_redis:
+        dev_chat._redis = _redis_mod.Redis(host="127.0.0.1", port=6379, db=2, decode_responses=True)
+        _chat_redis = dev_chat._redis
+    _uid_mem = uid + ":chat"
+    if _uid_mem not in _chat_ram:
+        _chat_ram[_uid_mem] = []
+        try:
+            raw = _chat_redis.get("dev_chat_mem:" + _uid_mem)
+            if raw:
+                d = json.loads(raw)
+                if isinstance(d, dict) and "recent" in d:
+                    _chat_ram[_uid_mem] = d["recent"]
+        except Exception:
+            pass
+
+    # Dernier message user + contexte mémoire
+    user_msg = ""
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            user_msg = m.get("content", "")
+            break
+    memory_ctx = "\n".join(
+        f"{'User' if m['role']=='user' else 'You'}: {m['content'][:200]}"
+        for m in _chat_ram[_uid_mem][-4:]
+    )
+    if memory_ctx:
+        messages = list(messages)
+        if messages and messages[-1].get("role") == "user":
+            messages[-1]["content"] = str(messages[-1].get("content", "")) + "\n\n[Contexte]\n" + memory_ctx
+
     from core.config import PROVIDERS
     import requests as _req
 
@@ -2758,6 +2795,7 @@ def dev_chat():
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         payload = {"model": model, "messages": messages, "stream": True, "max_tokens": 4096}
         r = None
+        full_text = ""
         try:
             r = _req.post(provider["url"], json=payload, headers=headers, stream=True, timeout=120)
             r.raise_for_status()
@@ -2777,13 +2815,35 @@ def dev_chat():
                 for choice in chunk.get("choices", []):
                     delta = choice.get("delta", {})
                     if delta.get("content"):
-                        yield "data: " + json.dumps({"content": delta["content"]}) + "\n\n"
+                        c = delta["content"]
+                        full_text += c
+                        yield "data: " + json.dumps({"content": c}) + "\n\n"
         except Exception as e:
             yield "data: " + json.dumps({"error": f"API error: {e}"}) + "\n\n"
             return
         finally:
             if r:
                 r.close()
+        # Sauvegarder en mémoire
+        if full_text and user_msg:
+            _chat_ram[_uid_mem].append({"role": "user", "content": user_msg[:512]})
+            _chat_ram[_uid_mem].append({"role": "assistant", "content": full_text[:512]})
+            if len(_chat_ram[_uid_mem]) > 40:
+                _chat_ram[_uid_mem] = _chat_ram[_uid_mem][-40:]
+            try:
+                msgs = _chat_ram[_uid_mem]
+                if len(msgs) <= 12:
+                    data = {"recent": msgs}
+                else:
+                    old = msgs[:-6]
+                    recent = msgs[-6:]
+                    summaries = [f"{'U' if m['role']=='user' else 'A'}:{m['content'][:80]}" for m in old]
+                    data = {"summary": " | ".join(summaries[-20:]), "recent": recent}
+                raw = json.dumps(data)
+                if len(raw) < 512 * 1024 * 1024:
+                    _chat_redis.setex("dev_chat_mem:" + _uid_mem, 86400 * 30, raw)
+            except Exception:
+                pass
         yield "data: [DONE]\n\n"
 
     return Response(generate(), mimetype="text/event-stream")
@@ -2808,7 +2868,70 @@ def dev_marex():
     if not user_msg:
         return jsonify({"error": "Message utilisateur requis"}), 400
 
+    # RAM + Redis : mémoire persistante partagée entre workers
+    _REDIS = getattr(dev_marex, "_redis", None)
+    if not _REDIS:
+        import redis as _redis_mod
+        dev_marex._redis = _redis_mod.Redis(host="127.0.0.1", port=6379, db=2, decode_responses=True)
+        _REDIS = dev_marex._redis
+    _MEM_PREFIX = "dev_marex_mem:"
+    _MEM_TTL = 86400 * 30  # 30 jours
+
+    _ram_memory = getattr(dev_marex, "_ram", {})
+    if not hasattr(dev_marex, "_ram"):
+        dev_marex._ram = {}
+        _ram_memory = dev_marex._ram
+    if uid not in _ram_memory:
+        _ram_memory[uid] = []
+        try:
+            raw = _REDIS.get(_MEM_PREFIX + uid)
+            if raw:
+                data = json.loads(raw)
+                if isinstance(data, dict) and "recent" in data:
+                    _ram_memory[uid] = data["recent"]
+        except Exception:
+            pass
+
+    def _save_to_redis():
+        """Sauvegarde RAM → Redis (résumé si > 12 messages)."""
+        try:
+            msgs = _ram_memory.get(uid, [])
+            if not msgs:
+                return
+            if len(msgs) <= 12:
+                data = {"recent": msgs}
+            else:
+                old = msgs[:-6]
+                recent = msgs[-6:]
+                summaries = [f"{'U' if m['role']=='user' else 'A'}:{m['content'][:80]}" for m in old]
+                data = {"summary": " | ".join(summaries[-20:]), "recent": recent}
+            raw = json.dumps(data)
+            if len(raw) > 512 * 1024 * 1024:
+                return
+            _REDIS.setex(_MEM_PREFIX + uid, _MEM_TTL, raw)
+        except Exception:
+            pass
+
+    # Contexte des derniers échanges
+    _original_user_msg = user_msg
+    memory_ctx_lines = []
+    for m in _ram_memory[uid][-6:]:
+        memory_ctx_lines.append(f"{'User' if m['role']=='user' else 'You'}: {m['content'][:200]}")
+    memory_ctx = "\n".join(memory_ctx_lines)
+    if memory_ctx:
+        user_msg = f"[Conversation]\n{memory_ctx}\n[Message]\n{user_msg}"
     workspace = str(_workspace_dir(uid).resolve())
+
+    def _clean_ansi(text):
+        import re as _re2
+        text = _re2.sub(r"\x1b\[[0-9;]*m", "", text)
+        text = _re2.sub(r"\x1b\[[0-9;]*[HK]", "", text)
+        text = _re2.sub(r"\x1b\[[0-9]+[ABCD]", "", text)
+        text = _re2.sub(r"\r\n?", "\n", text)
+        return text
+
+    def _is_banner(line):
+        return any(c in line for c in "║╔╚╗╝") or "━━━" in line or "█" in line or line.startswith("MAREX")
 
     def generate():
         yield "data: " + json.dumps({"_model": "marexcode (deepseek-v4-flash)"}) + "\n\n"
@@ -2817,11 +2940,11 @@ def dev_marex():
                 ["node", "/home/sam/Marexcode/dist/marex.js"],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
                 cwd=workspace,
                 env={**os.environ, "MAREX_WORKSPACE": workspace},
             )
-            out, err = proc.communicate(input=user_msg.encode("utf-8"), timeout=120)
+            out, _ = proc.communicate(input=user_msg.encode("utf-8"), timeout=120)
         except subprocess.TimeoutExpired:
             proc.kill()
             yield "data: " + json.dumps({"error": "Marexcode timeout"}) + "\n\n"
@@ -2832,30 +2955,27 @@ def dev_marex():
             yield "data: [DONE]\n\n"
             return
 
-        # Stripper ANSI codes
-        import re as _re2
-        text = out.decode("utf-8", errors="replace")
-        text = _re2.sub(r"\x1b\[[0-9;]*m", "", text)
-        text = _re2.sub(r"\x1b\[[0-9;]*[HK]", "", text)
-        text = _re2.sub(r"\x1b\[[0-9]+[ABCD]", "", text)
-        text = _re2.sub(r"\r\n?", "\n", text)
-
-        # Enlever le banner (tout avant la 1ère ligne de réponse réelle)
-        lines = text.split("\n")
-        content_lines = [l for l in lines if l.strip() and "║" not in l and "╔" not in l and "╚" not in l and "█" not in l and not l.startswith("MAREX") and "━━━" not in l and "▸" not in l]
-        if content_lines:
-            text = "\n".join(content_lines)
-
-        text = text.strip()
-        if text:
-            yield "data: " + json.dumps({"content": text}) + "\n\n"
+        text = _clean_ansi(out.decode("utf-8", errors="replace"))
+        # Enlever le banner
+        raw_log = "\n".join(l for l in text.split("\n") if not _is_banner(l)).strip()
+        if raw_log:
+            # Tout le raw log va dans thinking, on extrait la dernière ligne non-vide comme réponse
+            all_lines = [l for l in raw_log.split("\n") if l.strip()]
+            answer = all_lines[-1] if all_lines else raw_log
+            thinking_log = "\n".join(all_lines[:-1]).strip() if len(all_lines) > 1 else ""
+            # Sauvegarder en mémoire
+            _ram_memory[uid].append({"role": "user", "content": _original_user_msg[:512]})
+            _ram_memory[uid].append({"role": "assistant", "content": answer[:512]})
+            if len(_ram_memory[uid]) > 40:
+                _ram_memory[uid] = _ram_memory[uid][-40:]
+            # Persister dans Redis tous les 3 messages
+            if len(_ram_memory[uid]) % 3 == 0:
+                _save_to_redis()
+            if thinking_log:
+                yield "data: " + json.dumps({"type": "thinking", "content": thinking_log}) + "\n\n"
+            yield "data: " + json.dumps({"content": answer}) + "\n\n"
         else:
-            err_text = err.decode("utf-8", errors="replace") if err else ""
-            if err_text:
-                err_text = _re2.sub(r"\x1b\[[0-9;]*m", "", err_text)
-                yield "data: " + json.dumps({"error": err_text[:500]}) + "\n\n"
-            else:
-                yield "data: " + json.dumps({"content": "(pas de réponse)"}) + "\n\n"
+            yield "data: " + json.dumps({"content": "(pas de réponse)"}) + "\n\n"
 
         yield "data: [DONE]\n\n"
 
