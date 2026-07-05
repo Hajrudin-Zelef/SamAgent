@@ -1699,7 +1699,7 @@ async function aiSend(retryMsg) {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: isMarex
         ? JSON.stringify({messages})
-        : JSON.stringify({messages, provider: _currentMode.provider}),
+        : JSON.stringify({messages, provider: _currentMode.provider, source: 'devspace'}),
       signal: _aiAbortController.signal
     });
     if (!r.ok) { thinkEl.innerHTML = '<span class="text-red-400">Erreur ' + r.status + '</span>'; return; }

@@ -188,9 +188,18 @@ async function openMarexcode() {
 
 async function openDevspace() {
   hideInputBar(true);
+  document.getElementById('sidebar').style.display = 'none';
 
   const area = document.getElementById('chat-area');
-  area.innerHTML = '<iframe src="/dev" style="width:100%;height:100%;border:none;"></iframe>';
+  area.innerHTML = '<iframe src="/dev" style="width:100%;height:calc(100% + 24px);border:none;max-width:none;margin-top:-40px;"></iframe>';
+  injectBackButton(area);
+}
+
+async function openAgentCode() {
+  hideInputBar(true);
+
+  const area = document.getElementById('chat-area');
+  area.innerHTML = '<iframe src="/agent-code" style="width:100%;height:100%;border:none;"></iframe>';
   injectBackButton(area);
 }
 
@@ -201,14 +210,16 @@ function hideInputBar(hide) {
 
 function backToChat() {
   hideInputBar(false);
+  document.getElementById('sidebar').style.display = '';
   const area = document.getElementById('chat-area');
+  area.innerHTML = '';
   renderChat();
 }
 
 function injectBackButton(area) {
   const btn = document.createElement('div');
   btn.innerHTML = '← Retour';
-  btn.style.cssText = 'display:inline-flex;width:fit-content;margin:12px 16px;padding:6px 12px;cursor:pointer;color:#fff;background:#161b22;border:1px solid #30363d;border-radius:8px;font-size:13px;';
+  btn.style.cssText = 'display:inline-flex;width:fit-content;margin:4px 16px;padding:6px 12px;cursor:pointer;color:#fff;background:#161b22;border:1px solid #30363d;border-radius:8px;font-size:13px;';
   btn.onclick = backToChat;
   area.prepend(btn);
 }

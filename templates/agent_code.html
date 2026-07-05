@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent Code — SamAgent</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d0d0e;color:#e2e2e5;font-family:'Geist','system-ui',sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+#ac-wrap{display:flex;flex:1;overflow:hidden}
+
+/* sidebar historique */
+#ac-sidebar{width:240px;flex-shrink:0;background:#0a0a0b;border-right:1px solid #1c1c1f;display:flex;flex-direction:column;overflow:hidden}
+#ac-sb-header{display:flex;align-items:center;justify-content:space-between;padding:12px;border-bottom:1px solid #1c1c1f}
+#ac-sb-header span{font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:.06em}
+#ac-new-btn{width:24px;height:24px;border-radius:6px;border:none;background:transparent;color:#6b7280;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.12s}
+#ac-new-btn:hover{background:#1c1c1f;color:#e2e2e5}
+#ac-list{flex:1;overflow-y:auto;padding:6px}
+.ac-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:12px;color:#9ca3af;transition:.12s;position:relative}
+.ac-item:hover{background:#141416;color:#e2e2e5}
+.ac-item.active{background:#1c1c1f;color:#fff}
+.ac-item .title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-item .del-btn{width:18px;height:18px;border-radius:4px;border:none;background:transparent;color:#4b5563;cursor:pointer;display:none;align-items:center;justify-content:center;font-size:10px}
+.ac-item:hover .del-btn{display:flex}
+.ac-item .del-btn:hover{color:#f87171;background:rgba(239,68,68,.1)}
+#ac-sb-footer{padding:8px 12px;border-top:1px solid #1c1c1f;font-size:10px;color:#4b5563;text-align:center}
+
+/* main */
+#ac-main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+#ac-header{display:flex;align-items:center;gap:10px;padding:10px 16px;flex-shrink:0}
+#ac-header h1{font-size:13px;font-weight:600}
+#ac-mode-bar{display:flex;gap:5px;margin-left:auto}
+.ac-mode{padding:4px 14px;border-radius:16px;font-size:11px;cursor:pointer;border:1px solid #28282d;background:transparent;color:#9ca3af;transition:.12s;font-weight:500}
+.ac-mode.active{background:#fff;border-color:#fff;color:#0d0d0e}
+.ac-mode:hover:not(.active){background:#1c1c1f;color:#e2e2e5}
+
+#ac-msgs{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
+#ac-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;gap:8px}
+#ac-empty.hidden{display:none}
+#ac-empty h2{font-family:Georgia,'Times New Roman',serif;font-size:1.8rem;font-weight:400;color:#f5f5f5}
+#ac-empty p{color:#8b9099;font-size:13px}
+
+.ac-msg{padding:10px 14px;border-radius:12px;font-size:13.5px;line-height:1.6;max-width:85%;animation:fadeUp .2s ease both}
+.ac-msg.user{background:#1c1c1f;color:#e2e2e5;align-self:flex-end;border:1px solid #28282d}
+.ac-msg.ai{background:transparent;color:#d4d4d8;align-self:flex-start;width:100%;padding:4px 2px}
+.ac-msg pre{background:#141416;border:1px solid #232326;border-radius:8px;padding:12px;overflow-x:auto;margin:8px 0;font-size:12.5px}
+.ac-msg code{background:rgba(79,142,247,.1);color:#7bb3ff;padding:1px 5px;border-radius:3px;font-size:12px}
+.ac-msg pre code{background:transparent;color:inherit;padding:0}
+.ac-msg p{margin:4px 0}
+
+#ac-dock{padding:12px 16px 16px;flex-shrink:0}
+#ac-shell{max-width:820px;margin:0 auto;background:#161618;border:1px solid #28282d;border-radius:18px;padding:10px 14px;transition:border-color .15s}
+#ac-shell:focus-within{border-color:#3a3a40}
+#ac-bar{display:flex;align-items:flex-end;gap:8px}
+#ac-bar textarea{flex:1;background:transparent;border:none;padding:6px 4px;font-size:14px;color:#e2e2e5;outline:none;resize:none;font-family:inherit;max-height:140px;line-height:1.5}
+#ac-bar textarea::placeholder{color:#6b7280}
+#ac-send{width:32px;height:32px;border-radius:9px;background:#fff;border:none;color:#0d0d0e;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:.12s}
+#ac-send:hover{opacity:.85}
+#ac-send:disabled{opacity:.3;cursor:not-allowed}
+
+.ac-thinking{display:flex;align-items:center;gap:8px;padding:6px 10px;color:#6b7280;font-size:12px;animation:fadeUp .2s ease both}
+.ac-think-box{background:#141416;border:1px solid #232326;border-radius:10px;margin-bottom:2px;font-size:12px;color:#8b9099;overflow:hidden;max-width:85%}
+.ac-think-head{display:flex;align-items:center;gap:6px;padding:8px 12px;cursor:pointer;user-select:none;color:#7c8189}
+.ac-think-head svg{width:12px;height:12px;transition:transform .15s}
+.ac-think-head.open svg{transform:rotate(90deg)}
+.ac-think-body{display:none;padding:0 12px 12px;white-space:pre-wrap;line-height:1.55;color:#6b7280;border-top:1px solid #232326;max-height:260px;overflow-y:auto;font-size:12px}
+.ac-think-body.open{display:block;padding-top:10px}
+.ac-thinking .dot{width:6px;height:6px;border-radius:50%;background:#fff;animation:pulse 1.4s ease-in-out infinite}
+
+@keyframes pulse{0%,100%{opacity:.3;transform:scale(.7)}50%{opacity:1;transform:scale(1.1)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.cursor-blink{display:inline-block;width:2px;height:1.1em;background:#fff;margin-left:2px;vertical-align:text-bottom;animation:bl 1s step-end infinite}
+@keyframes bl{50%{opacity:0}}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#28282d;border-radius:4px}
+
+.md-body h1,.md-body h2,.md-body h3{font-weight:600;margin:.6em 0 .3em;color:#e2e2e5}
+.md-body h1{font-size:1.1em}.md-body h2{font-size:1em}.md-body h3{font-size:.95em}
+.md-body ul,.md-body ol{padding-left:1.4em;margin:.3em 0}.md-body li{margin:.15em 0}
+.md-body blockquote{border-left:3px solid #3a3a40;padding-left:.8em;color:#8b9099;margin:.3em 0}
+.md-body table{border-collapse:collapse;width:100%;font-size:.9em;margin:.4em 0}
+.md-body th,.md-body td{border:1px solid #28282d;padding:.3em .6em;text-align:left}
+.md-body th{background:#1c1c1f}
+@media(max-width:700px){ #ac-sidebar{width:180px}}
+</style>
+</head>
+<body>
+<div id="ac-wrap">
+  <!-- Historique sidebar -->
+  <div id="ac-sidebar">
+    <div id="ac-sb-header">
+      <span>Historique</span>
+      <button id="ac-new-btn" onclick="newAcConv()" title="Nouvelle conversation">✕</button>
+    </div>
+    <div id="ac-list"></div>
+    <div id="ac-sb-footer">Agent Code · coding only</div>
+  </div>
+
+  <!-- Chat -->
+  <div id="ac-main">
+    <div id="ac-header">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.75" style="width:16px;height:16px"><rect x="4" y="4" width="16" height="16" rx="2"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="13" y2="13"/><line x1="9" y1="17" x2="11" y2="17"/></svg>
+      <h1>Agent Code</h1>
+      <div id="ac-mode-bar">
+        <div class="ac-mode active" data-mode="standard" onclick="setAcMode('standard')">Standard</div>
+        <div class="ac-mode" data-mode="local" onclick="setAcMode('local')">Local</div>
+      </div>
+    </div>
+
+    <div id="ac-msgs">
+      <div id="ac-empty">
+        <h2>Créez ce que vous imaginez</h2>
+        <p>Décrivez une tâche de code — Agent Code s'occupe du reste.</p>
+      </div>
+    </div>
+
+    <div id="ac-dock">
+      <div id="ac-shell">
+        <div id="ac-bar">
+          <textarea id="ac-input" rows="1" placeholder="Code, debug, refactor, explain…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();acSend()}"></textarea>
+          <button id="ac-send" onclick="acSend()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="width:14px;height:14px"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const _CODING_SYSTEM = `Tu es Agent Code, un assistant de développement expert créé par Marexsoft Corporation.
+
+## Règles
+- Tu réponds en français, en markdown, sans blabla.
+- Code propre, fonctionnel, production-ready. Jamais de "..." ni de troncature.
+- Si tu donnes du code, donne-le COMPLET.
+- Assume Linux avec Python 3, Node.js, Bash.
+- Les réponses doivent être ultra concises : va droit au but.
+- Utilise des blocs de code avec le langage spécifié.
+- Affiche les diffs avec -/+ quand tu modifies du code existant.
+- Explique UNIQUEMENT si l'utilisateur demande explicitement "explique".
+
+## Domaine
+Développement logiciel pur : Python, JavaScript/TypeScript, Bash, HTML/CSS, SQL.
+Debug, refactoring, architecture, optimisation, automatisation, tests.`;
+
+// ── RAM memory (like DevSpace Coder) ──
+let _acMode = 'standard';
+let _acLoading = false;
+let _acConvs = {};
+let _acActive = null;
+let _acMsgTrees = [];
+
+function genId() { return 'ac' + Date.now() + Math.random().toString(36).slice(2,6); }
+
+function _acTitle(msgs) {
+  for (const m of msgs) {
+    if (m.role === 'user' && m.content) {
+      const t = m.content.slice(0, 50).replace(/\n.*/, '');
+      return t.length > 30 ? t.slice(0, 30) + '…' : t;
+    }
+  }
+  return 'Code';
+}
+
+function renderAcList() {
+  const el = document.getElementById('ac-list');
+  el.innerHTML = '';
+  const ids = Object.keys(_acConvs).sort((a,b) => (_acConvs[b].ts||0) - (_acConvs[a].ts||0));
+  if (!ids.length) { el.innerHTML = '<div style="padding:16px;text-align:center;font-size:11px;color:#4b5563">Aucune conversation</div>'; return; }
+  for (const id of ids) {
+    const c = _acConvs[id];
+    const d = document.createElement('div');
+    d.className = 'ac-item' + (id === _acActive ? ' active' : '');
+    d.innerHTML = '<span class="title">' + escHtml(c.title || 'Code') + '</span><button class="del-btn" onclick="event.stopPropagation();delAcConv(\'' + id + '\')">✕</button>';
+    d.onclick = () => switchAcConv(id);
+    el.appendChild(d);
+  }
+}
+
+function switchAcConv(id) {
+  if (id === _acActive) return;
+  _acActive = id;
+  document.getElementById('ac-msgs').innerHTML = '<div id="ac-empty" class="hidden"></div>';
+  renderAcList();
+  // Restore messages if in RAM, otherwise from server
+  if (_acConvs[id]) {
+    renderAcMsgs(_acConvs[id].messages || []);
+  }
+  document.getElementById('ac-input').focus();
+  persistAcConvs();
+}
+
+function delAcConv(id) {
+  delete _acConvs[id];
+  if (_acActive === id) {
+    const keys = Object.keys(_acConvs);
+    _acActive = keys.length ? keys[0] : null;
+    if (_acActive) switchAcConv(_acActive);
+    else { document.getElementById('ac-msgs').innerHTML = '<div id="ac-empty"></div><div id="ac-msgs" style="display:none"></div>'; }
+  }
+  renderAcList();
+  persistAcConvs();
+}
+
+function newAcConv() {
+  const id = genId();
+  _acConvs[id] = {title: 'Code', messages: [], ts: Date.now()};
+  _acActive = id;
+  document.getElementById('ac-msgs').innerHTML = '<div id="ac-empty"><h2>Créez ce que vous imaginez</h2><p>Décrivez une tâche de code — Agent Code s\'occupe du reste.</p></div>';
+  renderAcList();
+  persistAcConvs();
+  document.getElementById('ac-input').focus();
+}
+
+function hideAcEmpty() { document.getElementById('ac-empty')?.classList.add('hidden'); }
+
+function renderAcMsgs(msgs) {
+  hideAcEmpty();
+  const el = document.getElementById('ac-msgs');
+  el.innerHTML = '';
+  for (const m of msgs) {
+    if (m.role === 'system') continue;
+    const d = document.createElement('div');
+    d.className = 'ac-msg ' + m.role;
+    if (m.role === 'ai') {
+      d.innerHTML = '<div class="md-body">' + marked.parse(m.content || '') + '</div>';
+      d.querySelectorAll('pre code').forEach(b => hljs && hljs.highlightElement(b));
+    } else {
+      d.textContent = m.content || '';
+    }
+    el.appendChild(d);
+  }
+  el.scrollTop = el.scrollHeight;
+}
+
+function addAcMsg(role, content) {
+  hideAcEmpty();
+  const el = document.getElementById('ac-msgs');
+  const d = document.createElement('div');
+  d.className = 'ac-msg ' + role;
+  if (role === 'ai') {
+    d.innerHTML = '<div class="md-body">' + marked.parse(content) + '</div>';
+    d.querySelectorAll('pre code').forEach(b => hljs && hljs.highlightElement(b));
+  } else {
+    d.textContent = content;
+  }
+  el.appendChild(d);
+  el.scrollTop = el.scrollHeight;
+}
+
+function renderAcThink(text) {
+  hideAcEmpty();
+  let box = document.getElementById('ac-think');
+  if (!box) {
+    const el = document.getElementById('ac-msgs');
+    box = document.createElement('div');
+    box.className = 'ac-think-box';
+    box.id = 'ac-think';
+    box.innerHTML = '<div class="ac-think-head" onclick="this.classList.toggle(\'open\');this.nextElementSibling.classList.toggle(\'open\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg> Réflexion</div><div class="ac-think-body"></div>';
+    el.appendChild(box);
+  }
+  box.querySelector('.ac-think-body').textContent = text;
+  document.getElementById('ac-msgs').scrollTop = document.getElementById('ac-msgs').scrollHeight;
+}
+
+function addAcThink() {
+  hideAcEmpty();
+  const el = document.getElementById('ac-msgs');
+  const d = document.createElement('div');
+  d.className = 'ac-thinking'; d.id = 'ac-think-dot';
+  d.innerHTML = '<span class="dot"></span> Réflexion…';
+  el.appendChild(d);
+  el.scrollTop = el.scrollHeight;
+}
+
+function setAcMode(m) {
+  _acMode = m;
+  document.querySelectorAll('.ac-mode').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+}
+
+async function acSend() {
+  const input = document.getElementById('ac-input');
+  const text = input.value.trim();
+  if (!text || _acLoading) return;
+  input.value = '';
+  _acLoading = true;
+  document.getElementById('ac-send').disabled = true;
+  document.getElementById('ac-think-dot')?.remove();
+
+  if (!_acActive) newAcConv();
+  if (!_acConvs[_acActive]) _acConvs[_acActive] = {title: 'Code', messages: [], ts: Date.now()};
+  const conv = _acConvs[_acActive];
+
+  addAcMsg('user', text);
+  conv.messages.push({role: 'user', content: text});
+  conv.title = _acTitle(conv.messages);
+  conv.ts = Date.now();
+  renderAcList();
+
+  // Build context with memory from previous exchanges (last 6 messages)
+  const loopMsgs = [{role: 'system', content: _CODING_SYSTEM}];
+  for (const m of conv.messages.slice(-12)) {
+    if (m.role !== 'system') loopMsgs.push(m);
+  }
+  const isLocal = _acMode === 'local';
+  const provider = isLocal ? 'local' : '';
+  addAcThink();
+
+  try {
+    const r = await fetch('/api/stream', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({messages: loopMsgs, provider, model: 'auto', local_url: 'http://localhost:8084', engine: 'llamacpp', web_search: false, effort: 'medium', thinking: false})
+    });
+    document.getElementById('ac-think-dot')?.remove();
+    if (!r.ok) { addAcMsg('ai', 'Erreur ' + r.status); _acLoading = false; document.getElementById('ac-send').disabled = false; return; }
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '', full = '', thinkBuf = '', liveEl = null;
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, {stream: true});
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const d = line.slice(6).trim();
+        if (d === '[DONE]') break;
+        try { const obj = JSON.parse(d);
+          if (obj.type === 'thinking' && obj.content) { thinkBuf += obj.content; renderAcThink(thinkBuf); }
+          else if (obj.content) {
+            full += obj.content;
+            if (!liveEl) {
+              hideAcEmpty();
+              const el = document.getElementById('ac-msgs');
+              liveEl = document.createElement('div');
+              liveEl.className = 'ac-msg ai';
+              liveEl.innerHTML = '<div class="md-body"></div>';
+              el.appendChild(liveEl);
+            }
+            const md = liveEl.querySelector('.md-body');
+            if (md) {
+              md.innerHTML = marked.parse(full + '<span class="cursor-blink"> </span>');
+              liveEl.querySelectorAll('pre code').forEach(b => hljs && hljs.highlightElement(b));
+            }
+            document.getElementById('ac-msgs').scrollTop = document.getElementById('ac-msgs').scrollHeight;
+          }
+        } catch(e) {}
+      }
+    }
+    document.getElementById('ac-think')?.removeAttribute('id');
+    document.getElementById('ac-think-dot')?.remove();
+    if (full) {
+      if (liveEl) {
+        const md = liveEl.querySelector('.md-body');
+        if (md) md.innerHTML = marked.parse(full);
+      } else { addAcMsg('ai', full); }
+      conv.messages.push({role: 'assistant', content: full});
+      // RAM persist: keep last 40 messages
+      if (conv.messages.length > 40) conv.messages = conv.messages.slice(-40);
+      // Server persist every 3 messages
+      if (conv.messages.length % 3 === 0 || conv.messages.length <= 2) persistAcConvs();
+    }
+  } catch(e) {
+    document.getElementById('ac-think-dot')?.remove();
+    addAcMsg('ai', 'Erreur : ' + e.message);
+  }
+  _acLoading = false;
+  document.getElementById('ac-send').disabled = false;
+}
+
+// ── Server persistence (RAM + Redis) ──
+async function persistAcConvs() {
+  try {
+    const p = {conversations: _acConvs, active: _acActive};
+    await fetch('/api/agent-code/convs', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(p), signal:AbortSignal.timeout(3000)});
+  } catch(e) {}
+}
+async function loadAcConvs() {
+  try {
+    const r = await fetch('/api/agent-code/convs', {signal:AbortSignal.timeout(3000)});
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d.conversations) {
+      _acConvs = d.conversations;
+      _acActive = d.active || null;
+      if (_acActive && _acConvs[_acActive]) renderAcMsgs(_acConvs[_acActive].messages || []);
+      else if (Object.keys(_acConvs).length) {
+        const first = Object.keys(_acConvs).sort((a,b)=>(_acConvs[b].ts||0)-(_acConvs[a].ts||0))[0];
+        _acActive = first;
+        renderAcMsgs(_acConvs[first].messages || []);
+      }
+      renderAcList();
+    }
+  } catch(e) {}
+}
+
+function escHtml(s) {
+  const d = document.createElement('div'); d.textContent = s; return d.innerHTML;
+}
+
+loadAcConvs();
+document.getElementById('ac-input').focus();
+</script>
+<script src="/static/js/vendor/marked.min.js"></script>
+<script src="/static/js/vendor/highlight.min.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 # Créé par Kouassi Marius
 
 import os, json, sqlite3
-from flask import Blueprint, jsonify, render_template, session, send_from_directory
+from flask import Blueprint, jsonify, render_template, session, send_from_directory, request
 
 from core.config import PROVIDERS, SYSTEM_PROMPTS, get_sess
 from core.auth import DB_FILE
@@ -54,6 +54,52 @@ def devspace():
 @core_bp.route("/marexcode")
 def marexcode_docs():
     return render_template("marexcode.html")
+
+
+@core_bp.route("/competences")
+def competences_page():
+    return render_template("competences.html")
+
+
+@core_bp.route("/agent-code")
+def agent_code():
+    return render_template("agent_code.html")
+
+
+@core_bp.route("/api/agent-code/convs", methods=["GET", "POST"])
+def agent_code_convs():
+    """Agent Code memory — RAM + Redis, same pattern as DevSpace Coder."""
+    import hashlib, redis as _r
+    email = session.get("user_email")
+    if not email:
+        return jsonify({"error": "Non authentifié"}), 401
+    _uid = "ac:" + hashlib.sha256(email.encode()).hexdigest()[:16]
+    _db = _r.Redis(host="127.0.0.1", port=6379, db=2, decode_responses=True)
+    _key = "agent_code_convs:" + _uid
+
+    if request.method == "GET":
+        raw = _db.get(_key)
+        if raw:
+            try: return jsonify(json.loads(raw))
+            except: pass
+        return jsonify({"conversations": {}, "active": None})
+    else:
+        data = request.get_json(silent=True) or {}
+        convs = data.get("conversations", {})
+        active = data.get("active", None)
+        # Résumé si > 15 messages par conv
+        for cid in list(convs.keys()):
+            msgs = convs[cid].get("messages", [])
+            if len(msgs) > 15:
+                recent = msgs[-10:]
+                summaries = [f"{'U' if m['role']=='user' else 'A'}:{str(m.get('content',''))[:80]}" for m in msgs[:-10]]
+                convs[cid]["messages"] = recent
+                convs[cid]["summary"] = " | ".join(summaries[-10:])
+        payload = {"conversations": convs, "active": active}
+        raw = json.dumps(payload)
+        if len(raw) < 512 * 1024 * 1024:
+            _db.setex(_key, 86400 * 30, raw)
+        return jsonify({"ok": True})
 
 @core_bp.route("/api/auth/check")
 def auth_check():
