@@ -6,7 +6,7 @@ function newConv() {
   purgeEmptyConvs();
   const id = "c" + Date.now();
   conversations[id] = {title:"Nouvelle conversation", messages:[], favorited:false, memory:"", memoryEnabled:true};
-  activeConvId = id; renderConvList(); renderChat();
+  activeConvId = id; renderConvList(); renderChat(); if(typeof hideInputBar==='function') hideInputBar(false);
 }
 function purgeEmptyConvs() {
   Object.keys(conversations).forEach(id => {
@@ -20,7 +20,7 @@ function purgeEmptyConvs() {
 function switchConv(id) {
   if (id === activeConvId) return;
   closeAllConvMenus();
-  activeConvId = id; renderConvList(); renderChat();
+  activeConvId = id; renderConvList(); renderChat(); if(typeof hideInputBar==='function') hideInputBar(false);
 }
 function toggleFavorite(id) {
   const c = conversations[id];

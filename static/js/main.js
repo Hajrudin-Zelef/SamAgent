@@ -101,12 +101,12 @@ let msgCount      = 0;
 function openSidebar() {
   document.getElementById("sidebar").classList.add("open");
   document.getElementById("sidebar-overlay").classList.add("open");
-  document.body.style.overflow = "hidden";
+  document.body.classList.add("sb-open");
 }
 function closeSidebar() {
   document.getElementById("sidebar").classList.remove("open");
   document.getElementById("sidebar-overlay").classList.remove("open");
-  document.body.style.overflow = "";
+  document.body.classList.remove("sb-open");
 }
 const _origSwitch = switchConv;
 switchConv = function(id) {

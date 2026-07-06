@@ -12,6 +12,10 @@ function toggleTheme() {
     ? "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css"
     : "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css";
   applyTheme(activeTheme);
+  // Sync theme to iframes (Agent Code, etc.)
+  document.querySelectorAll('iframe').forEach(iframe => {
+    try { iframe.contentWindow.postMessage({type:'theme',dark:darkMode}, '*'); } catch(e) {}
+  });
 }
 
 const THEMES = [

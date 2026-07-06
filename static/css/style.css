@@ -931,16 +931,14 @@ input[type="password"]::-ms-clear { display: none; }
   box-shadow: 0 6px 32px rgba(var(--accent-rgb),0.28), inset 0 1px 0 rgba(255,255,255,0.09);
 }
 .msg.assistant .bubble {
-  background: var(--surface4);
-  border: 1px solid var(--border);
-  border-top-color: rgba(255,255,255,0.08);
+  background: transparent;
+  border: none;
   border-radius: var(--r) var(--r) var(--r) 4px;
-  box-shadow: 0 4px 24px var(--ai-glow), inset 0 1px 0 rgba(255,255,255,0.04);
+  box-shadow: none;
   color: var(--text);
 }
 .msg.assistant .bubble:hover {
-  border-color: var(--border2);
-  box-shadow: 0 6px 32px var(--ai-glow), inset 0 1px 0 rgba(255,255,255,0.06);
+  /* transparent - no hover effect */
 }
 
 /* Markdown */
@@ -1391,14 +1389,17 @@ input[type="password"]::-ms-clear { display: none; }
   /* Layout & overflow protection */
   html, body { overflow-x: hidden; width: 100%; max-width: 100%; }
   body { height: 100dvh; }
-  #app { flex-direction: row; }
-  #main { width: 100%; min-height: 0; flex: 1; }
+  #app { flex-direction: row; width: 100%; max-width: 100vw; }
+  #main { width: 100%; min-height: 0; flex: 1; max-width: 100vw; overflow-x: hidden; }
+  #chat-area { max-width: 100vw; }
+  #chat-area * { max-width: 100vw; }
 
   /* Sidebar drawer */
-  #sidebar { display: none; position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; width: 280px !important; min-width: 280px !important; transform: translateX(-100%); transition: transform 0.3s cubic-bezier(0.4,0,0.2,1); box-shadow: 4px 0 32px rgba(0,0,0,0.5); }
+  #sidebar { display: none; position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; width: 280px !important; min-width: 280px !important; transform: translateX(-100%); transition: transform 0.3s cubic-bezier(0.4,0,0.2,1); box-shadow: 4px 0 32px rgba(0,0,0,0.5); overflow-y:auto }
   #sidebar.open { display: flex; transform: translateX(0); }
   #sidebar-overlay { display: none; position: fixed; inset: 0; z-index: 99; background: rgba(0,0,0,0.55); }
   #sidebar-overlay.open { display: block; }
+  body.sb-open { overflow: hidden }
   #burger-btn { display: flex !important; }
 
   /* Config bar */
@@ -1410,16 +1411,111 @@ input[type="password"]::-ms-clear { display: none; }
   #credit-badge { font-size: .68rem; padding: 4px 8px; white-space: nowrap; flex-shrink: 0; }
   #theme-picker-wrap { flex-shrink: 0; }
 
-  /* Chat full width */
-  #chat-area { align-items: stretch !important; padding: 12px 0 8px; }
-  #chat-area > * { max-width: 100% !important; padding-left: 10px; padding-right: 10px; box-sizing: border-box; }
-  .msg-group { max-width: 100% !important; align-self: stretch; margin-bottom: 16px; }
-  .msg { max-width: 100% !important; width: 100%; }
-  .msg.assistant { max-width: 100% !important; width: 100%; align-self: stretch; }
-  .msg.user { max-width: 85% !important; }
+  /* Chat area full width */
+  #chat-area {
+    align-items: stretch !important;
+    padding: 8px 6px 4px;
+    gap: 0;
+    position: relative;
+  }
+  #chat-area::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url('https://img.magnific.com/vecteurs-libre/modele-sans-couture-contact-social-vecteur-blanc-bleu_1284-41919.jpg?semt=ais_hybrid&w=740&q=80') center/cover no-repeat;
+    opacity: 0.06;
+    pointer-events: none;
+    z-index: 0;
+  }
+  #chat-area > * {
+    position: relative;
+    z-index: 1;
+  }
+  #chat-area > * {
+    max-width: 100% !important;
+    padding-left: 4px;
+    padding-right: 4px;
+    box-sizing: border-box;
+  }
+
+  /* WhatsApp-style messages */
+  .msg-group {
+    max-width: 100% !important;
+    align-self: stretch;
+    margin-bottom: 2px;
+    gap: 1px;
+    width: 100%;
+  }
+  .msg {
+    width: 100% !important;
+    max-width: 100% !important;
+    display: flex !important;
+    margin-bottom: 1px;
+    clear: both;
+  }
+  .msg.user {
+    justify-content: flex-end !important;
+    flex-direction: row !important;
+  }
+  .msg.assistant {
+    justify-content: flex-start !important;
+    flex-direction: row !important;
+  }
   .msg .avatar { display: none; }
-  .msg-bubble-wrap { max-width: 100% !important; width: 100%; }
-  .msg.assistant .msg-bubble-wrap { width: 100%; max-width: 100% !important; flex: 1; min-width: 0; }
+
+  /* Bubble wrapper */
+  .msg-bubble-wrap {
+    min-width: 0;
+    width: auto !important;
+    flex-shrink: 0 !important;
+  }
+  .msg.user .msg-bubble-wrap {
+    margin-left: auto !important;
+    max-width: 75% !important;
+  }
+  .msg.assistant .msg-bubble-wrap {
+    max-width: 92% !important;
+    width: 100% !important;
+  }
+
+  /* WhatsApp bubbles */
+  .bubble {
+    max-width: 100% !important;
+    word-break: break-word;
+    padding: 8px 10px !important;
+    font-size: .9rem !important;
+    line-height: 1.45 !important;
+    position: relative;
+    display: block;
+  }
+  .msg.user .bubble {
+    width: fit-content !important;
+  }
+  .msg.assistant .bubble {
+    width: 100% !important;
+  }
+  .msg.user .bubble {
+    border-radius: 10px 3px 10px 10px !important;
+    background: var(--accent) !important;
+    border: none !important;
+    color: #fff !important;
+    box-shadow: none !important;
+  }
+  .msg.assistant .bubble {
+    border-radius: 3px 10px 10px 10px !important;
+    background: transparent !important;
+    border: none !important;
+    color: var(--text) !important;
+    box-shadow: none !important;
+  }
+  .bubble p { margin: .1em 0 !important; }
+  .bubble pre { max-width: 100% !important; overflow-x: auto; font-size: .78rem !important; border-radius: 6px !important; padding: 8px !important; }
+  .bubble code { font-size: .78rem !important; }
+
+  /* Action buttons - smaller */
+  .msg-actions { gap: 2px; margin-top: 2px; }
+  .msg-action-btn { width: 26px; height: 26px; padding: 2px; }
+  .msg-action-btn svg { width: 12px; height: 12px; }
   .msg.assistant .bubble { width: 100%; box-sizing: border-box; }
   .bubble { font-size: .88rem; padding: 10px 13px; width: 100%; box-sizing: border-box; }
   .bubble pre { padding: 10px; font-size: .78rem; overflow-x: auto; max-width: 100%; }
@@ -1429,13 +1525,22 @@ input[type="password"]::-ms-clear { display: none; }
   .welcome-pills::-webkit-scrollbar { display: none; }
   .welcome-pill { font-size: .72rem; padding: 5px 10px; flex-shrink: 0; }
 
-  /* Input bar + safe-area notch */
-  #input-bar { padding: 8px 10px calc(12px + env(safe-area-inset-bottom)); }
-  #user-input { font-size: 1rem; min-height: 44px; }
-  .input-wrapper { padding: 10px 10px 10px 14px; }
-  #config-btn { width: 42px; height: 42px; }
-  #send-btn { width: 44px; height: 44px; border-radius: 14px; }
-  .input-hint { font-size: .65rem; }
+  /* Input bar WhatsApp-style */
+  #input-bar { padding: 8px 6px calc(10px + env(safe-area-inset-bottom)); }
+  .input-wrapper {
+    border-radius: 24px;
+    padding: 4px 4px 4px 12px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+  }
+  #user-input { flex: 1; font-size: .9rem; min-height: 24px; max-height: 100px; padding: 4px 0; }
+  #config-btn { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; }
+  #send-btn { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; }
+  .input-hint { font-size: .65rem; display: none; }
 
   /* Config dropdown mobile */
   #config-dropdown {
