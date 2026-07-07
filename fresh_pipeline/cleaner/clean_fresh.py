@@ -16,22 +16,28 @@ FRESH_DIR = BASE / ".sam" / "fresh"
 CLEAN_DIR = BASE / ".sam" / "fresh_clean"
 CLEAN_DIR.mkdir(parents=True, exist_ok=True)
 
-# ── Configuration API ──────────────────────────────────────
+# ── Configuration API — 3 niveaux (primaire → fallback cloud → local) ──
 DEEPSEEK_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
 OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+OLLAMA_URL = "http://localhost:11434/api/chat"
 
 DEEPSEEK_URL = "https://api.deepseek.com/v1/chat/completions"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-# Primaire: DeepSeek Chat (rapide, économique)
+# Primaire: DeepSeek Chat
 PRIMARY_MODEL = "deepseek-chat"
 PRIMARY_KEY = DEEPSEEK_KEY
 PRIMARY_URL = DEEPSEEK_URL
 
-# Fallback: modèle gratuit OpenRouter (ex: Llama 3.1 8B)
-FALLBACK_MODEL = "meta-llama/llama-3.1-8b-instruct"
-FALLBACK_KEY = OPENROUTER_KEY
-FALLBACK_URL = OPENROUTER_URL
+# Fallback 1: OpenRouter (cloud gratuit)
+FALLBACK1_MODEL = "meta-llama/llama-3.1-8b-instruct"
+FALLBACK1_KEY = OPENROUTER_KEY
+FALLBACK1_URL = OPENROUTER_URL
+
+# Fallback 2: Ollama local (Gemma 2B / Phi-3 mini — toujours dispo)
+FALLBACK2_MODEL = "phi3:mini"
+FALLBACK2_KEY = None  # pas de clé pour Ollama
+FALLBACK2_URL = OLLAMA_URL
 
 BATCH_SIZE = 20
 MAX_ARTICLES_PER_CAT = 80
@@ -53,8 +59,27 @@ Format JSON STRICT (pas de markdown, pas d'explication):
 [{"title":"","link":"","source":"","summary":"","keywords":"","urgency":3,"score":8}]"""
 
 
+def call_ollama(model: str, messages: list, timeout: int = 120) -> dict:
+    """Appelle Ollama local (format OpenAI-like via /api/chat)."""
+    payload = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "options": {"temperature": 0.1, "num_predict": 4096},
+    }
+    r = requests.post(OLLAMA_URL, json=payload, timeout=timeout)
+    r.raise_for_status()
+    data = r.json()
+    # Convertir format Ollama → format OpenAI
+    content = data.get("message", {}).get("content", "")
+    return {"choices": [{"message": {"content": content}}], "usage": {}}
+
+
 def call_api(url: str, key: str, model: str, messages: list, timeout: int = 60) -> dict:
-    """Appelle une API LLM (DeepSeek ou OpenRouter)."""
+    """Appelle une API LLM (DeepSeek, OpenRouter ou Ollama)."""
+    if "ollama" in url.lower() or "11434" in url:
+        return call_ollama(model, messages, timeout)
+
     headers = {
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
@@ -106,19 +131,34 @@ def clean_batch(articles: list, batch_num: int) -> list:
     user_msg = "Articles à nettoyer:\n\n" + "\n\n".join(input_lines)
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_msg}]
 
-    # Essayer primaire (DeepSeek)
-    for attempt, (url, key, model, label, inp_cost, out_cost) in enumerate([
+    # Cascade: DeepSeek → OpenRouter → Ollama local
+    fallbacks = [
         (PRIMARY_URL, PRIMARY_KEY, PRIMARY_MODEL, "DeepSeek", 0.0002, 0.00088),
-        (FALLBACK_URL, FALLBACK_KEY, FALLBACK_MODEL, "OpenRouter", 0.0, 0.0),
-    ]):
-        if not key:
+        (FALLBACK1_URL, FALLBACK1_KEY, FALLBACK1_MODEL, "OpenRouter", 0.0, 0.0),
+        (FALLBACK2_URL, FALLBACK2_KEY, FALLBACK2_MODEL, "Ollama local", 0.0, 0.0),
+    ]
+
+    for attempt, (url, key, model, label, inp_cost, out_cost) in enumerate(fallbacks):
+        # Skip si pas de clé (sauf Ollama qui n'en a pas besoin)
+        if key is None and label != "Ollama local":
             continue
+        if key and not key and label != "Ollama local":
+            continue
+
+        # Pour Ollama, vérifier qu'il est accessible
+        if label == "Ollama local":
+            try:
+                requests.get("http://localhost:11434/api/tags", timeout=2)
+            except Exception:
+                continue  # Ollama pas dispo → skip
+
         try:
             resp = call_api(url, key, model, messages)
             cleaned = parse_response(resp)
             if isinstance(cleaned, list) and cleaned:
                 cost = estimate_cost(resp, inp_cost, out_cost)
-                tag = "✓" if attempt == 0 else "⚠ fallback"
+                tags = ["✓", "⚠ cloud", "🏠 local"]
+                tag = tags[min(attempt, 2)]
                 print(f"  {tag} batch {batch_num} [{label}]: {len(articles)} → {len(cleaned)} articles (${cost:.4f})", flush=True)
                 return cleaned
             else:
@@ -127,13 +167,17 @@ def clean_batch(articles: list, batch_num: int) -> list:
             print(f"  ⚠ batch {batch_num} [{label}]: JSON invalide")
         except requests.exceptions.HTTPError as e:
             print(f"  ⚠ batch {batch_num} [{label}]: HTTP {e.response.status_code}")
+        except requests.exceptions.ConnectionError:
+            print(f"  ⚠ batch {batch_num} [{label}]: connexion refusée")
         except Exception as e:
             print(f"  ⚠ batch {batch_num} [{label}]: {e}")
 
-        if attempt == 0 and key == PRIMARY_KEY:
-            print(f"  → Tentative fallback OpenRouter...", flush=True)
+        if attempt == 0:
+            print(f"  → Fallback OpenRouter...", flush=True)
+        elif attempt == 1:
+            print(f"  → Fallback Ollama local...", flush=True)
 
-    print(f"  ✗ batch {batch_num}: échec primaire + fallback, gardé tel quel")
+    print(f"  ✗ batch {batch_num}: échec total (DeepSeek + OpenRouter + Ollama), gardé tel quel")
     return articles
 
 
@@ -171,15 +215,26 @@ def clean_category(cat_file: Path) -> tuple:
 def clean_all():
     """Nettoie toutes les catégories."""
     primary_ok = bool(PRIMARY_KEY)
-    fallback_ok = bool(FALLBACK_KEY)
+    fallback1_ok = bool(FALLBACK1_KEY)
 
-    if not primary_ok and not fallback_ok:
-        print("  ✗ Aucune clé API configurée — ajoute DEEPSEEK_API_KEY ou OPENROUTER_API_KEY dans .env")
+    if not primary_ok and not fallback1_ok:
+        print("  ✗ Aucune clé API configurée — ajoute DEEPSEEK_API_KEY et/ou OPENROUTER_API_KEY dans .env")
         return
 
-    mode = "DeepSeek" if primary_ok else "OpenRouter"
-    if primary_ok and fallback_ok:
-        mode += " + fallback OpenRouter"
+    # Vérifier Ollama local
+    ollama_ok = False
+    try:
+        r = requests.get("http://localhost:11434/api/tags", timeout=2)
+        ollama_ok = r.status_code == 200
+    except Exception:
+        pass
+
+    mode = "DeepSeek"
+    if fallback1_ok:
+        mode += " → OpenRouter"
+    if ollama_ok:
+        mode += " → Ollama (local)"
+    mode += " | batch 20"
 
     print(f"\n  ▸ Nettoyeur IA — {mode} — {datetime.now().strftime('%d/%m/%Y %H:%M')}", flush=True)
     print(f"  ▸ Batch: {BATCH_SIZE} articles | Max: {MAX_ARTICLES_PER_CAT}/catégorie\n", flush=True)
