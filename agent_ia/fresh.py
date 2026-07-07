@@ -1,8 +1,10 @@
 """
-Moteur RAG local — recherche dans .sam/fresh/ par mots-clés.
+Moteur RAG sémantique — TF-IDF + cosine similarity + cache LRU.
+Recherche dans .sam/fresh_clean/ ou .sam/fresh/.
 Injection automatique dans le contexte LLM avant chaque réponse.
 """
-import json
+import json, math, time as _time
+from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
 
@@ -10,177 +12,218 @@ BASE = Path(__file__).resolve().parent.parent
 FRESH_DIR = BASE / ".sam" / "fresh"
 CLEAN_DIR = BASE / ".sam" / "fresh_clean"
 
-# Catégories avec leurs mots-clés de matching
-CATEGORY_KEYWORDS = {
-    "tech": [
-        "ordinateur", "pc", "laptop", "smartphone", "android", "iphone", "ios",
-        "processeur", "cpu", "gpu", "carte graphique", "ram", "ssd", "nvme",
-        "écran", "moniteur", "clavier", "souris", "imprimante", "routeur",
-        "wifi", "bluetooth", "usb", "hdmi", "linux", "windows", "macos",
-        "tech", "technologie", "hardware", "composant", "ldlc", "newegg",
-        "phonedroid", "frandroid", "numerama", "clubic", "01net",
-        "les numériques", "cowcotland", "pause hardware", "nvidia",
-        "amd", "intel", "apple", "samsung", "xiaomi", "google pixel",
-    ],
-    "ia": [
-        "ia", "intelligence artificielle", "ai", "machine learning", "ml",
-        "deep learning", "llm", "gpt", "chatgpt", "claude", "gemini",
-        "mistral", "llama", "openai", "anthropic", "deepmind", "hugging face",
-        "stable diffusion", "midjourney", "dalle", "copilot", "cursor",
-        "rag", "embedding", "vector", "transformer", "neural network",
-        "fine-tuning", "prompt", "token", "agent ia", "tool calling",
-        "fonction calling", "open source ai", "local ai", "ollama",
-        "vllm", "lm studio", "modèle", "dataset", "benchmark",
-    ],
-    "cyber": [
-        "cybersécurité", "cyber", "sécurité", "hack", "piratage", "ransomware",
-        "malware", "virus", "antivirus", "firewall", "vpn", "zero trust",
-        "faille", "vulnérabilité", "cve", "exploit", "phishing", "ddos",
-        "pentest", "red team", "blue team", "soc", "siem", "iso 27001",
-        "rgpd", "gdpr", "chiffrement", "cert-fr", "anssi", "nist",
-        "crowdstrike", "sentinelone", "darktrace", "palo alto",
-    ],
-    "news": [
-        "actualité", "actualités", "news", "info", "information",
-        "france", "monde", "politique", "économie", "société",
-        "france24", "le monde", "reuters", "bbc", "opera news",
-        "breaking", "dernière", "aujourd'hui", "crise", "guerre",
-    ],
-    "sport": [
-        "sport", "basket", "nba", "basketusa", "nba news",
-        "lebron", "curry", "durant", "jokic", "wembanyama",
-        "lakers", "celtics", "warriors", "bulls", "spurs",
-        "football", "soccer", "ligue 1", "psg", "om", "real madrid",
-    ],
-    "github": [
-        "github", "repo", "repository", "open source", "projet github",
-        "trending", "stars", "fork", "pull request", "commit",
-        "python library", "js library", "framework", "tool",
-    ],
-}
+# ── Cache LRU (50 dernières requêtes) ──────────────────────
+_QUERY_CACHE = OrderedDict()
+_CACHE_MAX = 50
 
-# Cache simple pour éviter de relire les fichiers à chaque requête
-_cache = {}
-_cache_ts = 0.0
-_CACHE_TTL = 300  # 5 minutes
+# ── Cache articles (5 min TTL) ────────────────────────────
+_articles_cache = {}
+_articles_ts = 0.0
+_ARTICLES_TTL = 300
+
+# ── Index TF-IDF (recalculé quand le cache expire) ─────────
+_tfidf_index = {}   # {term: idf}
+_doc_vectors = []   # [(article, {term: tfidf})]
+_index_ready = False
 
 
-def _load_category(cat: str) -> list:
-    """Charge les articles d'une catégorie — préfère la version nettoyée."""
-    global _cache, _cache_ts
-    import time as _time
+def _tokenize(text: str) -> list:
+    """Tokenisation simple: mots >= 2 chars, minuscules, sans accents basiques."""
+    # Nettoyage léger
+    cleaned = ""
+    for c in text.lower():
+        if c.isalnum() or c in "éèêëàâîïôöùûç- ":
+            cleaned += c
+        else:
+            cleaned += " "
+    return [w for w in cleaned.split() if len(w) >= 2]
 
-    now = _time.time()
-    if now - _cache_ts > _CACHE_TTL:
-        _cache.clear()
-        _cache_ts = now
 
-    if cat in _cache:
-        return _cache[cat]
+def _build_index():
+    """Construit l'index TF-IDF sur tous les articles."""
+    global _tfidf_index, _doc_vectors, _index_ready, _articles_cache, _articles_ts
 
-    # Préférer fresh_clean/ (nettoyé par DeepSeek), fallback fresh/
+    # Charger tous les articles
+    all_articles = []
     for data_dir in [CLEAN_DIR, FRESH_DIR]:
-        fpath = data_dir / f"{cat}.jsonl"
-        if fpath.exists():
-            articles = []
+        for fpath in sorted(data_dir.glob("*.jsonl")):
             try:
                 with open(fpath) as f:
                     for line in f:
                         try:
-                            articles.append(json.loads(line))
+                            all_articles.append(json.loads(line))
                         except json.JSONDecodeError:
                             continue
             except OSError:
                 pass
-            if articles:
-                _cache[cat] = articles
-                return articles
+        if all_articles:
+            break  # Prend fresh_clean/ en priorité
 
-    _cache[cat] = []
-    return []
+    _articles_cache["__all__"] = all_articles
+    _articles_ts = _time.time()
+
+    if not all_articles:
+        _index_ready = True
+        return
+
+    # 1. Tokeniser chaque document
+    docs = []
+    for art in all_articles:
+        title = art.get("title", "")
+        summary = art.get("summary", art.get("desc", ""))
+        text = f"{title} {summary}"
+        docs.append(_tokenize(text))
+
+    # 2. Calculer IDF
+    N = len(docs)
+    df = {}  # document frequency
+    for tokens in docs:
+        for term in set(tokens):
+            df[term] = df.get(term, 0) + 1
+
+    _tfidf_index = {term: math.log((N + 1) / (df[term] + 1)) + 1 for term in df}
+
+    # 3. Calculer vecteurs TF-IDF
+    _doc_vectors = []
+    for i, tokens in enumerate(docs):
+        tf = {}
+        for t in tokens:
+            tf[t] = tf.get(t, 0) + 1
+        # Normaliser TF
+        max_tf = max(tf.values()) if tf else 1
+        vec = {t: (tf[t] / max_tf) * _tfidf_index.get(t, 0) for t in tf}
+        _doc_vectors.append((all_articles[i], vec))
+
+    _index_ready = True
+
+
+def _cosine_similarity(vec1: dict, vec2: dict) -> float:
+    """Cosine similarity entre deux vecteurs sparse (dicts)."""
+    dot = sum(vec1.get(k, 0) * vec2.get(k, 0) for k in set(vec1) | set(vec2))
+    norm1 = math.sqrt(sum(v ** 2 for v in vec1.values()))
+    norm2 = math.sqrt(sum(v ** 2 for v in vec2.values()))
+    if norm1 == 0 or norm2 == 0:
+        return 0.0
+    return dot / (norm1 * norm2)
+
+
+def _ensure_index():
+    """Vérifie que l'index est à jour."""
+    global _index_ready, _articles_ts
+    if not _index_ready or (_time.time() - _articles_ts > _ARTICLES_TTL):
+        _build_index()
 
 
 def search(query: str, max_results: int = 8) -> str:
-    """Recherche les articles pertinents dans la base de connaissances locale.
-    Retourne un texte formaté à injecter dans le prompt LLM, ou '' si rien trouvé."""
+    """Recherche sémantique TF-IDF + cosine similarity + cache LRU."""
     if not query:
         return ""
 
-    query_lower = query.lower()
+    # Cache LRU
+    cache_key = query.lower().strip()[:200]
+    if cache_key in _QUERY_CACHE:
+        _QUERY_CACHE.move_to_end(cache_key)
+        return _QUERY_CACHE[cache_key]
 
-    # 1. Identifier les catégories pertinentes
-    relevant_cats = []
-    for cat, keywords in CATEGORY_KEYWORDS.items():
-        score = sum(1 for kw in keywords if kw in query_lower)
-        if score > 0:
-            relevant_cats.append((cat, score))
+    _ensure_index()
+    articles = _articles_cache.get("__all__", [])
+    if not articles:
+        return ""
 
-    # Si aucune catégorie trouvée, chercher dans toutes
-    if not relevant_cats:
-        relevant_cats = [(cat, 1) for cat in CATEGORY_KEYWORDS]
+    # Tokeniser la requête
+    query_tokens = _tokenize(query)
+    if not query_tokens:
+        return ""
 
-    # Trier par pertinence
-    relevant_cats.sort(key=lambda x: x[1], reverse=True)
+    # TF vector pour la requête
+    q_tf = {}
+    for t in query_tokens:
+        q_tf[t] = q_tf.get(t, 0) + 1
+    max_tf = max(q_tf.values()) if q_tf else 1
+    query_vec = {t: (q_tf[t] / max_tf) * _tfidf_index.get(t, 0) for t in q_tf}
 
-    # 2. Charger et scorer les articles
+    # Cosine similarity avec chaque document
     scored = []
-    seen = set()
-    for cat, cat_score in relevant_cats[:4]:  # Max 4 catégories
-        articles = _load_category(cat)
-        for art in articles:
-            title = art.get("title", "")
-            desc = art.get("desc", "")
-            text = f"{title} {desc}".lower()
+    for art, doc_vec in _doc_vectors:
+        sim = _cosine_similarity(query_vec, doc_vec)
+        if sim > 0.01:  # Seuil minimal
+            # Boost du score DeepSeek si disponible
+            boost = art.get("score", 5) / 10.0
+            final_score = sim * 0.7 + boost * 0.3
+            scored.append((final_score, art))
 
-            # Score simple : nombre de mots de la requête présents dans l'article
-            query_words = [w for w in query_lower.split() if len(w) > 2]
-            match_score = sum(1 for w in query_words if w in text)
-            if match_score == 0:
-                continue
-
-            # Boost catégorie + boost titre
-            final_score = match_score + cat_score + (2 if any(w in title.lower() for w in query_words) else 0)
-            key = art["title"]
-            if key not in seen:
-                seen.add(key)
-                scored.append((final_score, art))
-
-    # 3. Top résultats
     scored.sort(key=lambda x: x[0], reverse=True)
     top = scored[:max_results]
 
     if not top:
+        # Fallback: keyword matching simple
+        query_lower = query.lower()
+        for art in articles:
+            text = f"{art.get('title','')} {art.get('summary', art.get('desc',''))}".lower()
+            words_in = sum(1 for w in query_tokens if w in text)
+            if words_in >= 2:
+                scored.append((words_in * 0.5, art))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        top = scored[:max_results]
+
+    if not top:
+        _QUERY_CACHE[cache_key] = ""
+        _evict_lru()
         return ""
 
-    # 4. Formater
-    lines = ["[Connaissances fraîches — Sources récentes]"]
+    # Formater
+    lines = ["[Connaissances fraîches — Recherche sémantique]"]
     for score, art in top:
         src = art.get("source", "")
         title = art.get("title", "")
         link = art.get("link", "")
-        desc = art.get("desc", "")[:250]
+        summary = art.get("summary", art.get("desc", ""))[:250]
+        urgency = art.get("urgency", "")
+        kw = art.get("keywords", "")
         lines.append(f"• {title}")
-        if desc:
-            lines.append(f"  {desc}")
+        if summary:
+            lines.append(f"  {summary}")
+        extra = []
+        if kw:
+            extra.append(f"Mots-clés: {kw}")
+        if urgency:
+            extra.append(f"Urgence: {urgency}/5")
+        if extra:
+            lines.append(f"  {' | '.join(extra)}")
         lines.append(f"  Source: {src} ({link})")
 
-    return "\n".join(lines)
+    result = "\n".join(lines)
+
+    # Stocker dans le cache LRU
+    _QUERY_CACHE[cache_key] = result
+    _evict_lru()
+
+    return result
+
+
+def _evict_lru():
+    """Évince les entrées les plus anciennes si le cache dépasse la limite."""
+    while len(_QUERY_CACHE) > _CACHE_MAX:
+        _QUERY_CACHE.popitem(last=False)
 
 
 def list_categories() -> dict:
     """Liste les catégories disponibles avec leur nombre d'articles."""
+    _ensure_index()
+    articles = _articles_cache.get("__all__", [])
     cats = {}
-    for cat in CATEGORY_KEYWORDS:
-        articles = _load_category(cat)
-        if articles:
-            cats[cat] = len(articles)
-    return cats
+    for art in articles:
+        src = art.get("source", "inconnu")
+        cats[src] = cats.get(src, 0) + 1
+    # Regrouper par catégorie connue
+    result = {}
+    for src, count in sorted(cats.items(), key=lambda x: x[1], reverse=True):
+        result[src] = count
+    return result
 
 
 def inject_fresh_knowledge(messages: list) -> Optional[str]:
-    """Analyse les messages et injecte les connaissances fraîches si pertinentes.
-    À appeler depuis le stream endpoint AVANT l'appel LLM."""
-    # Extraire la dernière question utilisateur
+    """Analyse les messages et injecte les connaissances fraîches si pertinentes."""
     user_query = ""
     for m in reversed(messages):
         if m.get("role") == "user":
