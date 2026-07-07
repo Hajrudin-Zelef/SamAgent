@@ -4,7 +4,7 @@ Nettoyeur IA — DeepSeek (primaire) + OpenRouter (fallback).
 Structure, trie et nettoie les données collectées.
 Lancement automatique après collect_fresh.py
 """
-import os, json, sys, time
+import os, json, sys, time, gzip
 from pathlib import Path
 from datetime import datetime
 import requests
@@ -162,8 +162,14 @@ def clean_category(cat_file: Path) -> tuple:
     if not cat_file.exists():
         return 0, 0
 
-    with open(cat_file) as f:
-        articles = [json.loads(line) for line in f if line.strip()]
+    # Lire .gz ou .jsonl
+    articles = []
+    try:
+        opener = gzip.open if cat_file.suffix == ".gz" else open
+        with opener(cat_file, "rt", encoding="utf-8") as f:
+            articles = [json.loads(line) for line in f if line.strip()]
+    except Exception:
+        return 0, 0
 
     if not articles:
         return 0, 0
@@ -179,9 +185,13 @@ def clean_category(cat_file: Path) -> tuple:
         if i + BATCH_SIZE < len(articles):
             time.sleep(0.5)
 
-    cat_name = cat_file.stem
-    clean_file = CLEAN_DIR / f"{cat_name}.jsonl"
-    with open(clean_file, "w") as f:
+    cat_name = cat_file.stem.replace(".jsonl", "")
+    clean_file = CLEAN_DIR / f"{cat_name}.jsonl.gz"
+    # Supprimer ancien .jsonl non compressé
+    old_clean = CLEAN_DIR / f"{cat_name}.jsonl"
+    if old_clean.exists():
+        old_clean.unlink()
+    with gzip.open(clean_file, "wt", encoding="utf-8", compresslevel=6) as f:
         for art in sorted(cleaned_all, key=lambda x: x.get("score", 0), reverse=True):
             f.write(json.dumps(art, ensure_ascii=False) + "\n")
 

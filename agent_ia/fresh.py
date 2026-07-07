@@ -3,7 +3,7 @@ Moteur RAG sémantique — TF-IDF + cosine similarity + cache LRU.
 Recherche dans .sam/fresh_clean/ ou .sam/fresh/.
 Injection automatique dans le contexte LLM avant chaque réponse.
 """
-import json, math, time as _time
+import json, math, gzip, time as _time
 from collections import OrderedDict
 from pathlib import Path
 from typing import Optional
@@ -43,19 +43,24 @@ def _build_index():
     """Construit l'index TF-IDF sur tous les articles."""
     global _tfidf_index, _doc_vectors, _index_ready, _articles_cache, _articles_ts
 
-    # Charger tous les articles
+    # Charger tous les articles (support .gz et .jsonl)
     all_articles = []
     for data_dir in [CLEAN_DIR, FRESH_DIR]:
-        for fpath in sorted(data_dir.glob("*.jsonl")):
-            try:
-                with open(fpath) as f:
-                    for line in f:
-                        try:
-                            all_articles.append(json.loads(line))
-                        except json.JSONDecodeError:
-                            continue
-            except OSError:
-                pass
+        patterns = ["*.jsonl.gz", "*.jsonl"]
+        for pattern in patterns:
+            for fpath in sorted(data_dir.glob(pattern)):
+                if fpath.name.startswith("_"):
+                    continue  # Skip index files
+                try:
+                    opener = gzip.open if fpath.suffix == ".gz" else open
+                    with opener(fpath, "rt", encoding="utf-8") as f:
+                        for line in f:
+                            try:
+                                all_articles.append(json.loads(line))
+                            except json.JSONDecodeError:
+                                continue
+                except Exception:
+                    continue
         if all_articles:
             break  # Prend fresh_clean/ en priorité
 

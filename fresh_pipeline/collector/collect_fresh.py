@@ -4,7 +4,7 @@ Collecteur de connaissances fraîches — RSS, GitHub, Wikipedia.
 Lancement : python3 scripts/collect_fresh.py
 Cron     : 0 */6 * * * cd /home/sam/SamAgent && python3 scripts/collect_fresh.py
 """
-import os, sys, json, re, time, hashlib
+import os, sys, json, re, time, hashlib, gzip
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -13,8 +13,10 @@ import requests
 
 BASE = Path(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 FRESH_DIR = BASE / ".sam" / "fresh"
+ARCHIVE_DIR = BASE / ".sam" / "fresh_archive"
 FRESH_DIR.mkdir(parents=True, exist_ok=True)
-MAX_AGE_DAYS = 7
+ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+MAX_AGE_DAYS = 30  # Rotation: archive après 30 jours
 REQUEST_TIMEOUT = 15
 USER_AGENT = "SamAgent/1.0 FreshCollector (Marexsoft Corporation)"
 MAX_ITEMS_PER_FEED = 15
@@ -277,50 +279,54 @@ def scrape_github_trending():
 # ══════════════════════════════════════════════════════════════
 
 def save_knowledge(all_items):
-    """Sauvegarde avec déduplication cross-catégorie + filtrage pertinence."""
+    """Sauvegarde gzip + rotation 30j + index keywords/dates."""
     now = datetime.now()
     cutoff = now - timedelta(days=MAX_AGE_DAYS)
 
     _load_global_hashes()
-    total_filtered = 0  # Rejetés (doublons)
-    total_irrelevant = 0  # Rejetés (non pertinents)
+    total_filtered = 0
+    total_irrelevant = 0
+    global_index = {}  # Index global: {kw: [(date, cat, title), ...]}
 
-    index = {}
     for cat, items in all_items.items():
         if not items:
             continue
 
-        # 1. Déduplication globale (cross-catégorie + historique)
-        # 2. Filtrage pertinence
         unique = []
         for item in items:
-            title = item.get("title", "")
-            if _is_duplicate(title):
+            if _is_duplicate(item["title"]):
                 total_filtered += 1
                 continue
-            score = _relevance_score(title, item.get("desc", ""), cat)
+            score = _relevance_score(item["title"], item.get("desc", ""), cat)
             if score >= RELEVANCE_THRESHOLD:
                 item["_score"] = score
                 unique.append(item)
             else:
                 total_irrelevant += 1
-
         if not unique:
             continue
-        index[cat] = unique
 
-        # Fichier par catégorie (cumulatif)
-        cat_file = FRESH_DIR / f"{cat}.jsonl"
+        # Charger existant
+        cat_file = FRESH_DIR / f"{cat}.jsonl.gz"
+        cat_file_raw = FRESH_DIR / f"{cat}.jsonl"
         existing = []
-        if cat_file.exists():
-            with open(cat_file) as f:
-                for line in f:
-                    try:
-                        entry = json.loads(line)
-                        if entry.get("collected", "") > cutoff.isoformat():
-                            existing.append(entry)
-                    except json.JSONDecodeError:
-                        continue
+
+        # Lire depuis .gz (prioritaire) ou .jsonl (migration)
+        for src in [cat_file, cat_file_raw]:
+            if src.exists():
+                try:
+                    opener = gzip.open if src.suffix == ".gz" else open
+                    with opener(src, "rt", encoding="utf-8") as f:
+                        for line in f:
+                            try:
+                                entry = json.loads(line)
+                                if entry.get("collected", "") > cutoff.isoformat():
+                                    existing.append(entry)
+                            except json.JSONDecodeError:
+                                continue
+                    break
+                except Exception:
+                    continue
 
         for item in unique:
             existing.append({
@@ -332,22 +338,94 @@ def save_knowledge(all_items):
                 "score": item.get("_score", 0),
             })
 
-        # Dédupliquer et sauver (trié par score puis date)
+        # Dédupliquer + trier
         seen_titles = set()
-        with open(cat_file, "w") as f:
-            sorted_entries = sorted(existing, key=lambda x: (x.get("score", 0), x.get("collected", "")), reverse=True)[:200]
+        sorted_entries = sorted(existing, key=lambda x: (x.get("score", 0), x.get("collected", "")), reverse=True)[:200]
+
+        # Sauver en .gz (compression 70-80%)
+        with gzip.open(cat_file, "wt", encoding="utf-8", compresslevel=6) as f:
             for entry in sorted_entries:
                 if entry["title"] not in seen_titles:
                     seen_titles.add(entry["title"])
                     f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
-        print(f"  ✓ {cat}: {len(unique)} pertinents → {cat_file} ({len(seen_titles)} total)")
+        # Nettoyer l'ancien .jsonl non compressé
+        if cat_file_raw.exists():
+            cat_file_raw.unlink()
+
+        # Index keywords
+        for entry in sorted_entries:
+            kw = entry.get("keywords", entry.get("_kw", ""))
+            date = entry.get("collected", "")[:10]
+            for k in kw.split(",")[:3]:
+                k = k.strip().lower()
+                if k and len(k) > 2:
+                    global_index.setdefault(k, []).append((date, cat, entry["title"][:100]))
+
+        size_kb = cat_file.stat().st_size / 1024 if cat_file.exists() else 0
+        print(f"  ✓ {cat}: {len(unique)} pertinents → {cat_file.name} ({len(seen_titles)} total, {size_kb:.0f}KB)")
 
     _save_global_hashes()
 
-    total = sum(len(v) for v in index.values())
-    print(f"\n  ★ {total} articles pertinents | {total_filtered} doublons filtrés | {total_irrelevant} non pertinents")
-    return index
+    # Sauver index global
+    index_file = FRESH_DIR / "_index.json.gz"
+    with gzip.open(index_file, "wt", encoding="utf-8") as f:
+        json.dump(global_index, f, ensure_ascii=False)
+
+    # Rotation: archiver articles > 30 jours
+    archived = _rotate_old_articles(now)
+
+    total = sum(len(v) for v in all_items.values() if v)
+    print(f"\n  ★ {total} collectés | {total_filtered} doublons | {total_irrelevant} non pertinents | {archived} archivés")
+
+
+def _rotate_old_articles(now):
+    """Archive les articles de plus de MAX_AGE_DAYS jours dans fresh_archive/."""
+    cutoff = now - timedelta(days=MAX_AGE_DAYS)
+    archived = 0
+    for cat_file in list(FRESH_DIR.glob("*.jsonl.gz")) + list(FRESH_DIR.glob("*.jsonl")):
+        kept, old = [], []
+        try:
+            opener = gzip.open if cat_file.suffix == ".gz" else open
+            with opener(cat_file, "rt", encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        entry = json.loads(line)
+                        if entry.get("collected", "") > cutoff.isoformat():
+                            kept.append(entry)
+                        else:
+                            old.append(entry)
+                    except json.JSONDecodeError:
+                        continue
+        except Exception:
+            continue
+
+        if old:
+            # Sauver les archivés
+            archive_file = ARCHIVE_DIR / f"{cat_file.stem.replace('.jsonl','')}.jsonl.gz"
+            existing_old = []
+            if archive_file.exists():
+                try:
+                    with gzip.open(archive_file, "rt", encoding="utf-8") as f:
+                        for line in f:
+                            try:
+                                existing_old.append(json.loads(line))
+                            except json.JSONDecodeError:
+                                continue
+                except Exception:
+                    pass
+            with gzip.open(archive_file, "wt", encoding="utf-8") as f:
+                for e in existing_old + old:
+                    f.write(json.dumps(e, ensure_ascii=False) + "\n")
+
+            # Réécrire le fichier sans les vieux
+            with gzip.open(cat_file if cat_file.suffix == ".gz" else cat_file.with_suffix(".jsonl.gz"),
+                          "wt", encoding="utf-8") as f:
+                for e in kept:
+                    f.write(json.dumps(e, ensure_ascii=False) + "\n")
+            archived += len(old)
+
+    return archived
 
 
 # ══════════════════════════════════════════════════════════════
