@@ -74,7 +74,7 @@ def agent_code_convs():
     if not email:
         return jsonify({"error": "Non authentifié"}), 401
     _uid = "ac:" + hashlib.sha256(email.encode()).hexdigest()[:16]
-    _db = _r.Redis(host="127.0.0.1", port=6379, db=2, decode_responses=True)
+    _db = _r.Redis(host="127.0.0.1", port=6379, db=2, decode_responses=True, password=os.environ.get("REDIS_PASSWORD") or None)
     _key = "agent_code_convs:" + _uid
 
     if request.method == "GET":
@@ -99,7 +99,8 @@ def agent_code_convs():
         raw = json.dumps(payload)
         if len(raw) < 512 * 1024 * 1024:
             _db.setex(_key, 86400 * 30, raw)
-        return jsonify({"ok": True})
+        else:
+            return jsonify({"ok": False, "error": "Payload trop volumineuse"})
 
 @core_bp.route("/api/auth/check")
 def auth_check():
@@ -149,8 +150,8 @@ def user_prefs():
     if not email:
         return jsonify({"error": "Non authentifié"}), 401
 
-    import hashlib, redis as _redis_mod
-    _r = _redis_mod.Redis(host="127.0.0.1", port=6379, db=1, decode_responses=True)
+    import hashlib, redis as _redis_mod, os as _os_mod
+    _r = _redis_mod.Redis(host="127.0.0.1", port=6379, db=1, decode_responses=True, password=_os_mod.environ.get("REDIS_PASSWORD") or None)
     _key = f"prefs:{hashlib.sha256(email.encode()).hexdigest()[:16]}"
 
     if request.method == "GET":

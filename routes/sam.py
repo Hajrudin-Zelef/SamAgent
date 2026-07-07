@@ -266,7 +266,7 @@ def _call_freellm(messages, sess, temperature=0.3, max_tokens=1024):
         "max_tokens": max_tokens,
     }
     try:
-        r = req.post(url, headers=headers, json=payload, timeout=15)
+        r = req.post(url, headers=headers, json=payload, timeout=30)
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"].strip()
     except Exception:

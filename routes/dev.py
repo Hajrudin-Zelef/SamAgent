@@ -39,7 +39,15 @@ def _get_dev_uid():
     sess = get_sess(sid) if sid else None
     email = (sess or {}).get("user_email")
     if email:
-        dev_uid = "u_" + hashlib.sha256(email.encode()).hexdigest()[:16]
+        # Migration: old 16-char → new 64-char (full SHA-256)
+        old_uid = "u_" + hashlib.sha256(email.encode()).hexdigest()[:16]
+        new_uid = "u_" + hashlib.sha256(email.encode()).hexdigest()
+        old_dir = os.path.join(DEV_BASE, old_uid)
+        new_dir = os.path.join(DEV_BASE, new_uid)
+        if os.path.isdir(old_dir) and not os.path.isdir(new_dir):
+            try: os.rename(old_dir, new_dir)
+            except OSError: pass
+        dev_uid = new_uid
     else:
         dev_uid = str(uuid.uuid4())
 
@@ -111,7 +119,10 @@ def _dev_used(uid):
     return sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
 
 def _check_path(target, base):
-    return str(target.resolve()).startswith(str(base.resolve()))
+    try:
+        return os.path.commonpath([str(target.resolve()), str(base.resolve())]) == str(base.resolve())
+    except (ValueError, OSError):
+        return False
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -392,7 +403,7 @@ def ws_ssh(ws):
         ws.close(); return
 
     client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    client.set_missing_host_key_policy(paramiko.RejectPolicy())
     try:
         client.connect(host, port, username, password,
                        timeout=10, allow_agent=False, look_for_keys=False)

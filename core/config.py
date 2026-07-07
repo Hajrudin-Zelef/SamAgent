@@ -187,21 +187,45 @@ def sam_cache_set(rel_path, content):
         SAM_CACHE[rel_path] = content
 
 # ── Sessions Redis (partagées entre workers) ────────────────
-_SESS_REDIS = _redis.Redis(host="127.0.0.1", port=6379, db=1, decode_responses=True)
+_REDIS_PASS = os.environ.get("REDIS_PASSWORD") or None
+_SESS_REDIS = _redis.Redis(host="127.0.0.1", port=6379, db=1, decode_responses=True, password=_REDIS_PASS)
 _SESS_PREFIX = "samagent_sess:"
 _SESS_TTL = 86400 * 30  # 30 jours
+
+# Flask secret_key (set by app.py at startup) for session encryption
+_SESS_ENCRYPTION_KEY = None
+
+def init_sess_encryption(secret_key: bytes):
+    global _SESS_ENCRYPTION_KEY
+    _SESS_ENCRYPTION_KEY = secret_key
 
 def get_sess(sid):
     raw = _SESS_REDIS.get(_SESS_PREFIX + sid)
     if raw is None:
         return None
     try:
-        return json.loads(raw)
+        data = json.loads(raw)
+        # Decrypt secrets if encrypted
+        if isinstance(data.get("secrets"), str) and data["secrets"].startswith("aes:"):
+            from core.crypto_utils import decrypt_sess_secrets
+            if _SESS_ENCRYPTION_KEY:
+                dec = decrypt_sess_secrets(_SESS_ENCRYPTION_KEY, sid, data["secrets"][4:])
+                if dec:
+                    data["secrets"] = dec
+                    return data
+                return None
+        return data
     except (json.JSONDecodeError, TypeError):
         return None
 
 def set_sess(sid, sess_data):
-    _SESS_REDIS.setex(_SESS_PREFIX + sid, _SESS_TTL, json.dumps(sess_data))
+    data = dict(sess_data)
+    # Encrypt secrets before storing
+    if "secrets" in data and _SESS_ENCRYPTION_KEY:
+        from core.crypto_utils import encrypt_sess_secrets
+        enc = encrypt_sess_secrets(_SESS_ENCRYPTION_KEY, sid, data["secrets"])
+        data["secrets"] = "aes:" + enc
+    _SESS_REDIS.setex(_SESS_PREFIX + sid, _SESS_TTL, json.dumps(data))
 
 def del_sess(sid):
     _SESS_REDIS.delete(_SESS_PREFIX + sid)
@@ -229,15 +253,23 @@ _SSHCRED_PREFIX = "samagent_sshcred:"
 _SSHCRED_TTL = 86400  # 24h
 
 def set_ssh_creds(dev_uid, creds):
-    """Sauvegarde les credentials SSH dans Redis."""
-    _SESS_REDIS.setex(_SSHCRED_PREFIX + dev_uid, _SSHCRED_TTL, json.dumps(creds))
+    """Sauvegarde les credentials SSH dans Redis (chiffrés)."""
+    if _SESS_ENCRYPTION_KEY:
+        from core.crypto_utils import encrypt_sess_secrets
+        enc = encrypt_sess_secrets(_SESS_ENCRYPTION_KEY, dev_uid, creds)
+        _SESS_REDIS.setex(_SSHCRED_PREFIX + dev_uid, _SSHCRED_TTL, "aes:" + enc)
+    else:
+        _SESS_REDIS.setex(_SSHCRED_PREFIX + dev_uid, _SSHCRED_TTL, json.dumps(creds))
 
 def get_ssh_creds(dev_uid):
-    """Récupère les credentials SSH depuis Redis."""
+    """Récupère les credentials SSH depuis Redis (déchiffrés)."""
     raw = _SESS_REDIS.get(_SSHCRED_PREFIX + dev_uid)
     if raw is None:
         return None
     try:
+        if raw.startswith("aes:") and _SESS_ENCRYPTION_KEY:
+            from core.crypto_utils import decrypt_sess_secrets
+            return decrypt_sess_secrets(_SESS_ENCRYPTION_KEY, dev_uid, raw[4:])
         return json.loads(raw)
     except (json.JSONDecodeError, TypeError):
         return None

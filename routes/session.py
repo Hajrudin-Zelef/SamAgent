@@ -173,7 +173,7 @@ def _classify_query(messages):
     user_msg = ""
     for m in reversed(messages):
         if m.get("role") == "user":
-            user_msg = m.get("content", "")
+            user_msg = str(m.get("content", ""))[:2000]
             break
     length = len(user_msg)
     if length < 80:
@@ -192,25 +192,31 @@ def _classify_query(messages):
 
 
 def _validate_local_url(url, engine):
-    """Validate local_url is a private/local IP (SSRF protection)."""
+    """Validate local_url is a private/local IP (SSRF protection).
+    Returns (is_valid, resolved_url) where resolved_url uses the IP to prevent TOCTOU/DNS rebinding."""
     parsed = urllib.parse.urlparse(url)
     host = parsed.hostname or "localhost"
     if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
-        return True
-    # Resolve DNS
+        return (True, url)
+    # Resolve DNS once, use IP to prevent TOCTOU/DNS rebinding
     try:
         ips = socket.getaddrinfo(host, parsed.port or 80)
     except Exception:
-        return False
+        return (False, url)
     for family, _, _, _, sockaddr in ips:
         ip = sockaddr[0]
         try:
             addr = ipaddress.ip_address(ip)
             if addr.is_private or addr.is_loopback:
-                return True
+                # Rebuild URL with IP instead of hostname
+                netloc = ip
+                if parsed.port:
+                    netloc = f"{ip}:{parsed.port}"
+                resolved = urllib.parse.urlunparse((parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, parsed.fragment))
+                return (True, resolved)
         except ValueError:
             continue
-    return False
+    return (False, url)
 
 
 @session_bp.route("/api/login", methods=["POST"])
@@ -257,7 +263,7 @@ def api_stream():
     web_search_enabled = data.get("web_search", False)
     effort   = data.get("effort", "medium")
     thinking_mode = data.get("thinking", False)
-    conv_memory = data.get("conv_memory", "")
+    conv_memory = (data.get("conv_memory") or "")[:5000]
 
     def generate():
         import logging
@@ -302,9 +308,13 @@ def api_stream():
             yield "data: " + json.dumps({"error": f"Provider '{provider}' inconnu."}) + "\n\n"
             return
         is_local = PROVIDERS[provider]["local"]
+        if not is_local and model != "auto" and model not in PROVIDERS[provider].get("models", {}):
+            yield "data: " + json.dumps({"error": f"Modèle '{model}' inconnu pour {PROVIDERS[provider]['name']}."}) + "\n\n"
+            return
 
         if is_local:
-            if not _validate_local_url(local_url, engine):
+            valid, local_url = _validate_local_url(local_url, engine)
+            if not valid:
                 yield "data: " + json.dumps({"error": "URL locale invalide (refusée)"}) + "\n\n"
                 return
             if thinking_mode:
@@ -460,7 +470,8 @@ def api_stream():
             yield "data: " + json.dumps({"content": "\n\n\U0001f50d *Recherche web en cours...*\n\n"}) + "\n\n"
             try:
                 from agent_ia.search import web_search
-                results = web_search(messages[-1].get("content", ""))
+                user_q = (messages[-1].get("content", "") or "")[:3000]
+                results = web_search(user_q)
                 if results:
                     user_q = messages[-1].get("content", "")
                     injected = (
@@ -570,7 +581,8 @@ def api_stream():
             yield "data: " + json.dumps({"content": "\n\n🔍 *Recherche web en cours...*\n\n"}) + "\n\n"
             try:
                 from agent_ia.search import web_search
-                results = web_search(messages[-1].get("content", ""))
+                user_q = (messages[-1].get("content", "") or "")[:3000]
+                results = web_search(user_q)
                 if results:
                     user_q = messages[-1].get("content", "")
                     injected = (
@@ -660,7 +672,8 @@ def api_stream():
             yield "data: " + json.dumps({"content": "\n\n🔍 *Recherche web en cours...*\n\n"}) + "\n\n"
             try:
                 from agent_ia.search import web_search
-                results = web_search(messages[-1].get("content", ""))
+                user_q = (messages[-1].get("content", "") or "")[:3000]
+                results = web_search(user_q)
                 if results:
                     user_q = messages[-1].get("content", "")
                     injected = (
@@ -750,7 +763,8 @@ def api_stream():
         yield "data: " + json.dumps({"content": "\n\n🔍 *Recherche web en cours...*\n\n"}) + "\n\n"
         try:
             from agent_ia.search import web_search
-            results = web_search(messages[-1].get("content", ""))
+            user_q = (messages[-1].get("content", "") or "")[:3000]
+            results = web_search(user_q)
             if results:
                 user_q = messages[-1].get("content", "")
                 injected = (
@@ -871,9 +885,15 @@ def api_upload():
 
 @session_bp.route("/api/local/models", methods=["POST"])
 def api_local_models():
+    sid = session.get("sid")
+    if not sid or not get_sess(sid):
+        return jsonify({"models": [], "error": "Non authentifié"})
     data   = request.json
     url    = data.get("url", "http://localhost:11434").rstrip("/")
     engine = data.get("engine", "ollama")
+    valid, url = _validate_local_url(url, engine)
+    if not valid:
+        return jsonify({"models": [], "error": "URL non autorisée"})
     try:
         if engine == "ollama":
             r = req.get(url + "/api/tags", timeout=5)
@@ -894,13 +914,15 @@ def api_save():
     ts    = datetime.now().strftime("%Y%m%d_%H%M%S")
     fname = f"conv_{data.get('provider', '?')}_{ts}.json"
     fpath = os.path.join(HISTORY_DIR, fname)
-    with open(fpath, "w", encoding="utf-8") as f:
-        json.dump({
-            "date":     datetime.now().isoformat(),
-            "title":    data.get("title", ""),
-            "provider": data.get("provider", ""),
-            "model":    data.get("model", ""),
-            "profile":  data.get("profile", ""),
-            "messages": data.get("messages", []),
-        }, f, ensure_ascii=False, indent=2)
+    conv_data = {
+        "date":     datetime.now().isoformat(),
+        "title":    data.get("title", ""),
+        "provider": data.get("provider", ""),
+        "model":    data.get("model", ""),
+        "profile":  data.get("profile", ""),
+        "messages": data.get("messages", []),
+    }
+    from core.crypto_utils import encrypt_file_data
+    with open(fpath + ".enc", "wb") as f:
+        f.write(encrypt_file_data(conv_data))
     return jsonify({"file": fname})

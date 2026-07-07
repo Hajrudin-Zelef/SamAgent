@@ -4,11 +4,46 @@
 import os, json, threading
 from flask import Blueprint, request, jsonify, session
 from core.config import email_to_conv_path
+from core.crypto_utils import encrypt_file_data, decrypt_file_data
 
 convs_bp = Blueprint("convs", __name__)
 CONVS_LOCK = threading.Lock()
 _MAX_SIZE = 20 * 1024 * 1024        # 20 Mo max
 _TRIGGER_SIZE = int(_MAX_SIZE * 0.6)  # 12 Mo = seuil compression
+
+def _load_convs(path):
+    """Load conversations with automatic migration from plaintext."""
+    enc_path = path + ".enc"
+    # Try encrypted first
+    if os.path.exists(enc_path):
+        try:
+            with open(enc_path, "rb") as f:
+                return decrypt_file_data(f.read()).get("conversations", {})
+        except Exception:
+            pass
+    # Try plaintext (migration)
+    if os.path.exists(path):
+        try:
+            with open(path, "r") as f:
+                data = json.load(f)
+            convs = data.get("conversations", {})
+            # Migrate to encrypted
+            _save_convs(path, convs)
+            try: os.remove(path)
+            except OSError: pass
+            return convs
+        except (FileNotFoundError, json.JSONDecodeError):
+            pass
+    return {}
+
+def _save_convs(path, convs):
+    """Save conversations encrypted."""
+    enc_path = path + ".enc"
+    tmp = enc_path + ".tmp"
+    data = {"conversations": convs}
+    with open(tmp, "wb") as f:
+        f.write(encrypt_file_data(data))
+    os.replace(tmp, enc_path)
 
 def _compress(convs):
     """Compresse les conversations si taille > 60% du quota."""
@@ -48,12 +83,7 @@ def api_convs_get():
         return jsonify({"error": "Non authentifié"}), 401
     path = email_to_conv_path(email)
     with CONVS_LOCK:
-        try:
-            with open(path, "r") as f:
-                data = json.load(f)
-            convs = data.get("conversations", {})
-        except (FileNotFoundError, json.JSONDecodeError):
-            convs = {}
+        convs = _load_convs(path)
     return jsonify({"conversations": convs})
 
 
@@ -68,9 +98,6 @@ def api_convs_save():
 
     convs = _check_size(convs, path)
 
-    tmp = path + ".tmp"
     with CONVS_LOCK:
-        with open(tmp, "w") as f:
-            json.dump({"conversations": convs}, f, ensure_ascii=False)
-        os.replace(tmp, path)
+        _save_convs(path, convs)
     return jsonify({"ok": True})

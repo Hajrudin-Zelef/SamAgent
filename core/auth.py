@@ -51,6 +51,30 @@ TOKEN_EXPIRY = 24  # heures
 auth_bp = Blueprint("auth", __name__)
 _db_lock = threading.Lock()
 
+# ── Rate limiter (Redis, 10 req/min par IP) ─────────────────
+import redis as _redis_rate
+_redis_rate_client = _redis_rate.Redis(host="127.0.0.1", port=6379, db=3, decode_responses=True, password=os.environ.get("REDIS_PASSWORD") or None)
+
+def _rate_limit(key_prefix, max_req=10, window=60):
+    from functools import wraps
+    def decorator(f):
+        @wraps(f)
+        def wrapper(*args, **kwargs):
+            try:
+                ip = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown")
+                key = f"ratelimit:{key_prefix}:{ip}"
+                pipe = _redis_rate_client.pipeline()
+                pipe.incr(key)
+                pipe.expire(key, window)
+                count, _ = pipe.execute()
+                if count > max_req:
+                    return jsonify({"ok": False, "error": "Trop de requêtes. Réessayez dans une minute."}), 429
+            except Exception:
+                pass
+            return f(*args, **kwargs)
+        return wrapper
+    return decorator
+
 # ── DB ───────────────────────────────────────────────────────────────────────
 
 def init_db():
@@ -233,6 +257,7 @@ def auth_status():
 
 
 @auth_bp.route("/api/auth/register", methods=["POST"])
+@_rate_limit("register")
 def auth_register():
     """Enregistre un nouveau compte et envoie l'email de vérification."""
     sid = session.get("sid")
@@ -245,8 +270,8 @@ def auth_register():
 
     if not email or "@" not in email:
         return jsonify({"ok": False, "error": "Email invalide."})
-    if len(password) < 6:
-        return jsonify({"ok": False, "error": "Mot de passe trop court (min 6 caractères)."})
+    if len(password) < 8:
+        return jsonify({"ok": False, "error": "Mot de passe trop court (min 8 caractères)."})
 
     vault_pwd = get_sess(sid).get("password", "") if get_sess(sid) else ""
     existing = get_user_by_email(email)
@@ -351,6 +376,7 @@ def auth_verify():
 
 
 @auth_bp.route("/api/auth/login", methods=["POST"])
+@_rate_limit("login")
 def auth_login():
     """Login avec email + mot de passe du compte (après vérification)."""
     sid = session.get("sid")
@@ -374,6 +400,8 @@ def auth_login():
         vault_pwd = decrypt_vault_pwd(bytes(enc_v), password, bytes(salt_v))
         secrets_data = load_secrets(SECRETS_FILE, vault_pwd)
         if secrets_data:
+            old_sid = session.get("sid")
+            if old_sid: del_sess(old_sid)
             sid = str(uuid.uuid4())
             session["sid"] = sid
             set_sess(sid, {"password": vault_pwd, "secrets": secrets_data})

@@ -8,11 +8,13 @@ Lance: gunicorn app:app
 Accès: http://localhost:5000
 """
 import os
+from dotenv import load_dotenv
+load_dotenv()
+
 from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_session import Session
 from flask_compress import Compress
-from dotenv import load_dotenv
 from datetime import timedelta
 import redis
 
@@ -26,8 +28,6 @@ from core.config    import HISTORY_DIR
 
 os.makedirs(HISTORY_DIR, exist_ok=True)
 
-load_dotenv()
-
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
@@ -37,16 +37,25 @@ app.config["COMPRESS_MIN_SIZE"] = 500
 app.config["COMPRESS_LEVEL"] = 6
 
 # ── Session Redis ──────────────────────────────────────────────────────────────
+_redis_pass = os.environ.get("REDIS_PASSWORD") or None
 app.config["SESSION_TYPE"]        = "redis"
-app.config["SESSION_REDIS"]       = redis.Redis(host="127.0.0.1", port=6379, db=0)
+app.config["SESSION_REDIS"]       = redis.Redis(host="127.0.0.1", port=6379, db=0, password=_redis_pass)
 app.config["SESSION_PERMANENT"]   = True
 app.config["SESSION_USE_SIGNER"]  = True
 app.config["SESSION_KEY_PREFIX"]  = "samagent:"
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SAMESITE"] = "Strict"
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 Session(app)
 
-app.secret_key = bytes.fromhex(os.environ.get("FLASK_SECRET", "")) or os.urandom(32)
+try:
+    raw = os.environ.get("FLASK_SECRET", "")
+    app.secret_key = bytes.fromhex(raw) if raw else os.urandom(32)
+except (ValueError, TypeError):
+    app.secret_key = os.urandom(32)
+from core.config import init_sess_encryption
+init_sess_encryption(app.secret_key)
+from core.crypto_utils import init_conv_encryption
+init_conv_encryption(app.secret_key)
 app.permanent_session_lifetime = timedelta(days=30)
 
 # If no FLASK_SECRET is set, warn that sessions will reset on restart
@@ -62,6 +71,8 @@ app.register_blueprint(convs_bp)
 app.register_blueprint(dev_bp)
 sock.init_app(app)
 app.register_blueprint(auth_bp)
+
+# ── Rate limits: handled via Redis in future ──
 
 # ── Cache statique (1 an, fingerprint par ?v= dans le HTML) ───────────────────
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 31536000
