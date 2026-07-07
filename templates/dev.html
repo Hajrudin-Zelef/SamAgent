@@ -12,10 +12,6 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dev.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='js/vs/editor/editor.main.css') }}">
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="{{ url_for('static', filename='js/vendor/highlight.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/vendor/marked.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/vendor/xterm.min.js') }}"></script>
-<script src="{{ url_for('static', filename='js/vendor/xterm-addon-fit.min.js') }}"></script>
 <script>
 window.tailwindConfig={darkMode:'class',theme:{extend:{fontFamily:{sans:['Geist','system-ui','sans-serif'],mono:['JetBrains Mono','monospace']},colors:{brand:{DEFAULT:'#4f8ef7',light:'#7bb3ff',glow:'rgba(79,142,247,0.25)'},dark:{900:'#0a0b0d',800:'#0f1114',700:'#141619',600:'#1c1f24',500:'#252930',border:'#2a2d33',border2:'#353940'}}}}};
 </script>
@@ -631,5 +627,9 @@ var SYSTEM_PROMPTS = {{ prompts_json | tojson }};
 </div>
 <script src="{{ url_for('static', filename='js/dev.js') }}"></script>
 	<script src="{{ url_for('static', filename='js/dev-persist.js') }}"></script>
+<script src="{{ url_for('static', filename='js/vendor/highlight.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/vendor/marked.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/vendor/xterm.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/vendor/xterm-addon-fit.min.js') }}"></script>
 </body>
 </html>
