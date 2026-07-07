@@ -438,10 +438,9 @@ def api_stream():
             if not chosen:
                 yield "data: " + json.dumps({"error": "Modele FreeLLMAPI indisponible (timeout)"}) + "\n\n"
                 return
-            # Persist routing state
+            # Persist routing state (async, non-bloquant)
             routing[f"{tier}_last"] = chosen
             sess["freellm_routing"] = routing
-            set_sess(sid, sess)
             effective_model_name = chosen
             # Stream first response in real-time
             full = ""
@@ -644,7 +643,6 @@ def api_stream():
                 return
             routing["moyen_last"] = chosen
             sess["openrouter_routing"] = routing
-            set_sess(sid, sess)
             effective_model_name = chosen
             full = ""
             for line in r.iter_lines():
