@@ -5,6 +5,7 @@
 .env
 
 # Base de données utilisateurs
+users.db
 core/users.db
 
 # Cache Python
@@ -30,6 +31,7 @@ historique/
 
 # Webhook autonome (clé API en dur)
 webhook.py
+agent_ia/webhook.py
 
 # OS
 .DS_Store
@@ -52,6 +54,7 @@ stop.sh
 **Confidentiel
 
 # Backups
+OPT/
 *.bak
 *.bak2
 *.bak3
