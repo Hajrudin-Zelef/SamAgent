@@ -27,13 +27,13 @@ RSS_FEEDS = {
     "tech": [
         # Tech FR
         ("Numerama",      "https://www.numerama.com/feed/"),
-        ("Clubic",         "https://www.clubic.com/feed/"),
+        ("Clubic",         "https://www.clubic.com/rss/news/"),
         ("01Net",          "https://www.01net.com/feed/"),
         ("PhonAndroid",    "https://www.phonandroid.com/feed/"),
         ("Frandroid",      "https://www.frandroid.com/feed/"),
-        ("Cowcotland",     "https://www.cowcotland.com/feed/"),
+        ("Cowcotland",     "https://www.cowcotland.com/feed"),
         ("PauseHardware",  "https://www.canardpc.com/feed/"),
-        ("LesNumériques",  "https://www.lesnumeriques.com/feed/"),
+        ("LesNumériques",  "https://www.lesnumeriques.com/rss.xml"),
         # Tech EN
         ("ArsTechnica",    "https://feeds.arstechnica.com/arstechnica/index"),
         ("TechCrunch",     "https://techcrunch.com/feed/"),
@@ -47,9 +47,9 @@ RSS_FEEDS = {
     "ia": [
         ("HuggingFace Blog", "https://huggingface.co/blog/feed.xml"),
         ("OpenAI Blog",      "https://openai.com/blog/rss.xml"),
-        ("Anthropic Blog",   "https://www.anthropic.com/blog/rss.xml"),
+        ("Anthropic Blog",   "https://www.anthropic.com/feed.xml"),
         ("DeepMind Blog",    "https://deepmind.google/blog/feed.xml"),
-        ("Meta AI Blog",     "https://ai.meta.com/blog/feed/"),
+        ("Meta AI Blog",     "https://about.fb.com/feed/"),
         ("Stability AI",     "https://stability.ai/blog/rss.xml"),
         ("Mistral AI",       "https://mistral.ai/feed.xml"),
         ("ArXiv AI",         "https://rss.arxiv.org/rss/cs.AI"),
@@ -75,7 +75,7 @@ RSS_FEEDS = {
     ],
     "sport": [
         ("BasketUSA",       "https://www.basketusa.com/feed/"),
-        ("L'Équipe NBA",    "https://www.lequipe.fr/rss/RSS_sport_365.xml"),
+        ("L'Équipe NBA",    "https://www.lequipe.fr/rss"),
     ],
     "github": [
         # GitHub Trending — scrape (pas de RSS officiel)
@@ -121,14 +121,27 @@ def fetch_rss(name, url):
     if not items:
         ns = {"atom": "http://www.w3.org/2005/Atom"}
         for entry in root.findall("atom:entry", ns) or root.findall("entry"):
-            title = entry.findtext("atom:title", ns).strip() if entry.find("atom:title", ns) is not None else entry.findtext("title", "").strip()
-            link_el = entry.find("atom:link", ns) or entry.find("link")
-            link = link_el.get("href", "").strip() if link_el is not None else ""
-            desc = entry.findtext("atom:summary", ns) or entry.findtext("summary", "") or ""
-            desc = clean_html(desc.strip())
-            pub = entry.findtext("atom:updated", ns) or entry.findtext("updated", "")
-            if title:
-                items.append({"title": title, "link": link, "desc": desc, "date": pub, "source": name})
+            try:
+                title_el = entry.find("atom:title", ns)
+                if title_el is None:
+                    title_el = entry.find("title")
+                title = (title_el.text or "").strip() if title_el is not None else ""
+                link_el = entry.find("atom:link", ns)
+                if link_el is None:
+                    link_el = entry.find("link")
+                link = link_el.get("href", "").strip() if link_el is not None else ""
+                desc_el = entry.find("atom:summary", ns)
+                if desc_el is None:
+                    desc_el = entry.find("summary")
+                desc = clean_html((desc_el.text or "").strip()) if desc_el is not None else ""
+                pub_el = entry.find("atom:updated", ns)
+                if pub_el is None:
+                    pub_el = entry.find("updated")
+                pub = (pub_el.text or "").strip() if pub_el is not None else ""
+                if title:
+                    items.append({"title": title, "link": link, "desc": desc, "date": pub, "source": name})
+            except Exception:
+                continue
 
     return items[:MAX_ITEMS_PER_FEED]
 
