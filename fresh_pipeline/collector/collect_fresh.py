@@ -23,69 +23,160 @@ MAX_ITEMS_PER_FEED = 15
 # SOURCES — RSS + endpoints
 # ══════════════════════════════════════════════════════════════
 
+# ══════════════════════════════════════════════════════════════
+# TIERS DE QUALITÉ — A (toujours), B (1 run/2), C (1 run/4)
+# ══════════════════════════════════════════════════════════════
+TIER_A = {"HackerNews", "ArXiv AI", "BleepingComputer", "TheHackerNews",
+          "CERT-FR", "KrebsOnSecurity", "Schneier", "OpenAI Blog",
+          "Anthropic Blog", "HuggingFace Blog", "Mistral AI", "DeepMind Blog",
+          "GitHubTrending"}
+TIER_B = {"ArsTechnica", "TechCrunch", "TheVerge", "Wired", "MIT Tech Review",
+          "DarkReading", "CyberScoop", "VentureBeat AI", "Stability AI",
+          "Meta AI Blog", "BBC Tech", "LeMonde Tech"}
+# Tout le reste = Tier C
+
 RSS_FEEDS = {
     "tech": [
-        # Tech FR
-        ("Numerama",      "https://www.numerama.com/feed/"),
-        ("Clubic",         "https://www.clubic.com/rss/news/"),
-        ("01Net",          "https://www.01net.com/feed/"),
-        ("PhonAndroid",    "https://www.phonandroid.com/feed/"),
-        ("Frandroid",      "https://www.frandroid.com/feed/"),
-        ("Cowcotland",     "https://www.cowcotland.com/feed"),
-        ("PauseHardware",  "https://www.canardpc.com/feed/"),
-        ("LesNumériques",  "https://www.lesnumeriques.com/rss.xml"),
-        # Tech EN
-        ("ArsTechnica",    "https://feeds.arstechnica.com/arstechnica/index"),
-        ("TechCrunch",     "https://techcrunch.com/feed/"),
-        ("TheVerge",       "https://www.theverge.com/rss/index.xml"),
-        ("Wired",          "https://www.wired.com/feed/rss"),
-        ("HackerNews",     "https://hnrss.org/frontpage"),
-        ("TechRadar",      "https://www.techradar.com/feeds/news"),
-        ("Tom's Hardware", "https://www.tomshardware.com/feeds/all"),
-        ("LDLClab",        "https://www.ldlc.com/rss/news/"),
+        ("Numerama",      "https://www.numerama.com/feed/",         "B"),
+        ("Clubic",         "https://www.clubic.com/rss/news/",       "C"),
+        ("01Net",          "https://www.01net.com/feed/",            "C"),
+        ("PhonAndroid",    "https://www.phonandroid.com/feed/",      "C"),
+        ("Frandroid",      "https://www.frandroid.com/feed/",        "B"),
+        ("Cowcotland",     "https://www.cowcotland.com/feed",        "C"),
+        ("PauseHardware",  "https://www.canardpc.com/feed/",         "B"),
+        ("LesNumériques",  "https://www.lesnumeriques.com/rss.xml",  "C"),
+        ("ArsTechnica",    "https://feeds.arstechnica.com/arstechnica/index", "A"),
+        ("TechCrunch",     "https://techcrunch.com/feed/",           "B"),
+        ("TheVerge",       "https://www.theverge.com/rss/index.xml",  "B"),
+        ("Wired",          "https://www.wired.com/feed/rss",         "B"),
+        ("HackerNews",     "https://hnrss.org/frontpage",            "A"),
+        ("TechRadar",      "https://www.techradar.com/feeds/news",   "C"),
+        ("Tom's Hardware", "https://www.tomshardware.com/feeds/all",  "C"),
+        ("LDLClab",        "https://www.ldlc.com/rss/news/",         "C"),
     ],
     "ia": [
-        ("HuggingFace Blog", "https://huggingface.co/blog/feed.xml"),
-        ("OpenAI Blog",      "https://openai.com/blog/rss.xml"),
-        ("Anthropic Blog",   "https://www.anthropic.com/feed.xml"),
-        ("DeepMind Blog",    "https://deepmind.google/blog/feed.xml"),
-        ("Meta AI Blog",     "https://about.fb.com/feed/"),
-        ("Stability AI",     "https://stability.ai/blog/rss.xml"),
-        ("Mistral AI",       "https://mistral.ai/feed.xml"),
-        ("ArXiv AI",         "https://rss.arxiv.org/rss/cs.AI"),
-        ("VentureBeat AI",   "https://venturebeat.com/category/ai/feed/"),
-        ("MIT Tech Review",  "https://www.technologyreview.com/feed/"),
+        ("HuggingFace Blog", "https://huggingface.co/blog/feed.xml", "A"),
+        ("OpenAI Blog",      "https://openai.com/blog/rss.xml",      "A"),
+        ("Anthropic Blog",   "https://www.anthropic.com/feed.xml",   "A"),
+        ("DeepMind Blog",    "https://deepmind.google/blog/feed.xml","A"),
+        ("Meta AI Blog",     "https://about.fb.com/feed/",           "B"),
+        ("Stability AI",     "https://stability.ai/blog/rss.xml",    "B"),
+        ("Mistral AI",       "https://mistral.ai/feed.xml",          "A"),
+        ("ArXiv AI",         "https://rss.arxiv.org/rss/cs.AI",      "A"),
+        ("VentureBeat AI",   "https://venturebeat.com/category/ai/feed/", "B"),
+        ("MIT Tech Review",  "https://www.technologyreview.com/feed/", "B"),
     ],
     "cyber": [
-        ("BleepingComputer", "https://www.bleepingcomputer.com/feed/"),
-        ("TheHackerNews",    "https://feeds.feedburner.com/TheHackersNews"),
-        ("KrebsOnSecurity",  "https://krebsonsecurity.com/feed/"),
-        ("DarkReading",      "https://www.darkreading.com/rss.xml"),
-        ("Zataz",            "https://www.zataz.com/feed/"),
-        ("CyberScoop",       "https://cyberscoop.com/feed/"),
-        ("Schneier",         "https://www.schneier.com/feed/atom/"),
-        ("CERT-FR",          "https://www.cert.ssi.gouv.fr/feed/"),
+        ("BleepingComputer", "https://www.bleepingcomputer.com/feed/", "A"),
+        ("TheHackerNews",    "https://feeds.feedburner.com/TheHackersNews", "A"),
+        ("KrebsOnSecurity",  "https://krebsonsecurity.com/feed/",     "A"),
+        ("DarkReading",      "https://www.darkreading.com/rss.xml",   "B"),
+        ("Zataz",            "https://www.zataz.com/feed/",           "C"),
+        ("CyberScoop",       "https://cyberscoop.com/feed/",          "B"),
+        ("Schneier",         "https://www.schneier.com/feed/atom/",   "A"),
+        ("CERT-FR",          "https://www.cert.ssi.gouv.fr/feed/",    "A"),
     ],
     "news": [
-        ("France24 Tech",   "https://www.france24.com/fr/technologies/rss"),
-        ("LeMonde Tech",    "https://www.lemonde.fr/pixels/rss_full.xml"),
-        ("Reuters Tech",    "https://www.reutersagency.com/feed/?taxonomy=technology"),
-        ("BBC Tech",        "https://feeds.bbci.co.uk/news/technology/rss.xml"),
-        ("Opera News Tech", "https://www.operanews.com/tech/feed"),
+        ("France24 Tech",   "https://www.france24.com/fr/technologies/rss", "C"),
+        ("LeMonde Tech",    "https://www.lemonde.fr/pixels/rss_full.xml",   "B"),
+        ("Reuters Tech",    "https://www.reutersagency.com/feed/?taxonomy=technology", "C"),
+        ("BBC Tech",        "https://feeds.bbci.co.uk/news/technology/rss.xml", "B"),
+        ("Opera News Tech", "https://www.operanews.com/tech/feed",  "C"),
     ],
     "sport": [
-        ("BasketUSA",       "https://www.basketusa.com/feed/"),
-        ("L'Équipe NBA",    "https://www.lequipe.fr/rss"),
+        ("BasketUSA",       "https://www.basketusa.com/feed/",       "C"),
+        ("L'Équipe NBA",    "https://www.lequipe.fr/rss",            "C"),
     ],
     "github": [
-        # GitHub Trending — scrape (pas de RSS officiel)
-        ("GitHubTrending",  "https://github.com/trending"),
+        ("GitHubTrending",  "https://github.com/trending",           "A"),
     ],
     "wikipedia": [
-        # Wikipedia — pages populaires récentes
-        ("WikiTech",        "https://en.wikipedia.org/w/index.php?title=Special:NewPages&namespace=0"),
+        ("WikiTech",        "https://en.wikipedia.org/w/index.php?title=Special:NewPages&namespace=0", "C"),
     ],
 }
+
+# ══════════════════════════════════════════════════════════════
+# FILTRE DE PERTINENCE — mots-clés pondérés par catégorie
+# ══════════════════════════════════════════════════════════════
+RELEVANCE_KEYWORDS = {
+    "tech": {
+        "ia": 3, "intelligence artificielle": 3, "ai": 3, "llm": 3, "gpt": 3,
+        "processeur": 3, "cpu": 3, "gpu": 3, "nvidia": 3, "amd": 2, "intel": 2,
+        "carte graphique": 3, "rtx": 3, "radeon": 2,
+        "smartphone": 2, "iphone": 2, "android": 2, "pixel": 2, "samsung": 2,
+        "linux": 2, "windows": 2, "macos": 2, "apple": 2,
+        "cybersécurité": 3, "sécurité": 2, "faille": 3, "vulnérabilité": 3,
+        "open source": 2, "github": 2, "framework": 2, "api": 2,
+        "cloud": 2, "aws": 2, "azure": 2, "devops": 2, "kubernetes": 2,
+        "donnée": 1, "data": 1, "big data": 2,
+    },
+    "ia": {
+        "llm": 3, "gpt": 3, "claude": 3, "gemini": 3, "mistral": 3, "llama": 3,
+        "transformer": 3, "neural": 2, "deep learning": 3, "machine learning": 2,
+        "rag": 2, "embedding": 2, "vector": 2, "token": 2, "prompt": 2,
+        "fine-tuning": 3, "benchmark": 2, "dataset": 2, "open source": 2,
+        "agent": 2, "tool calling": 2, "function calling": 2,
+        "multimodal": 2, "vision": 2, "image generation": 2, "video": 2,
+        "sécurité ia": 3, "alignment": 3, "safety": 3, "red teaming": 3,
+        "inférence": 2, "training": 2, "gpu": 2, "nvidia": 2, "tpu": 2,
+        "raisonnement": 3, "coding": 2, "code generation": 2,
+    },
+    "cyber": {
+        "ransomware": 3, "malware": 3, "phishing": 3, "ddos": 3, "exploit": 3,
+        "cve": 3, "zero day": 3, "vulnérabilité": 3, "faille": 3, "patch": 2,
+        "apt": 3, "threat": 3, "intrusion": 3, "breach": 3, "data leak": 3,
+        "chiffrement": 2, "crypto": 2, "authentification": 2, "mfa": 2,
+        "firewall": 2, "vpn": 2, "zero trust": 3, "siem": 2, "soc": 2,
+        "pentest": 2, "red team": 3, "bug bounty": 2, "responsible disclosure": 2,
+        "rgpd": 2, "gdpr": 2, "compliance": 1, "iso 27001": 2,
+    },
+}
+RELEVANCE_THRESHOLD = 2  # Score minimum pour garder un article
+
+# ══════════════════════════════════════════════════════════════
+# DÉDUPLICATION GLOBALE — hash SHA256 des titres (cross-catégorie)
+# ══════════════════════════════════════════════════════════════
+_GLOBAL_HASHES = set()  # Mémoire du run en cours
+_GLOBAL_HASH_FILE = FRESH_DIR / ".global_hashes.json"
+
+
+def _load_global_hashes():
+    """Charge les hashes vus lors des runs précédents (30 jours)."""
+    global _GLOBAL_HASHES
+    cutoff = datetime.now() - timedelta(days=30)
+    if _GLOBAL_HASH_FILE.exists():
+        try:
+            data = json.loads(_GLOBAL_HASH_FILE.read_text())
+            _GLOBAL_HASHES = {h for h, ts in data.items() if ts > cutoff.isoformat()}
+        except Exception:
+            _GLOBAL_HASHES = set()
+
+
+def _save_global_hashes():
+    """Sauvegarde les hashes vus (limités à 50 000)."""
+    now = datetime.now().isoformat()
+    data = {h: now for h in list(_GLOBAL_HASHES)[:50000]}
+    _GLOBAL_HASH_FILE.write_text(json.dumps(data))
+
+
+def _is_duplicate(title: str) -> bool:
+    """Vérifie si un titre (normalisé) a déjà été vu."""
+    h = hashlib.sha256(title.lower().strip()[:300].encode()).hexdigest()
+    if h in _GLOBAL_HASHES:
+        return True
+    _GLOBAL_HASHES.add(h)
+    return False
+
+
+def _relevance_score(title: str, desc: str, category: str) -> int:
+    """Calcule un score de pertinence basé sur les mots-clés."""
+    keywords = RELEVANCE_KEYWORDS.get(category, {})
+    text = f"{title} {desc}".lower()
+    score = 0
+    for kw, weight in keywords.items():
+        if kw in text:
+            score += weight
+    return score
 
 # ══════════════════════════════════════════════════════════════
 # COLLECTE
@@ -186,27 +277,39 @@ def scrape_github_trending():
 # ══════════════════════════════════════════════════════════════
 
 def save_knowledge(all_items):
-    """Sauvegarde structurée dans .sam/fresh/ par catégorie et date."""
+    """Sauvegarde avec déduplication cross-catégorie + filtrage pertinence."""
     now = datetime.now()
     cutoff = now - timedelta(days=MAX_AGE_DAYS)
-    today_str = now.strftime("%Y-%m-%d")
 
-    # Organiser par catégorie
+    _load_global_hashes()
+    total_filtered = 0  # Rejetés (doublons)
+    total_irrelevant = 0  # Rejetés (non pertinents)
+
     index = {}
     for cat, items in all_items.items():
         if not items:
             continue
-        # Déduplication par hash du titre
-        seen = set()
+
+        # 1. Déduplication globale (cross-catégorie + historique)
+        # 2. Filtrage pertinence
         unique = []
         for item in items:
-            h = hashlib.md5(item["title"].encode()).hexdigest()
-            if h not in seen:
-                seen.add(h)
+            title = item.get("title", "")
+            if _is_duplicate(title):
+                total_filtered += 1
+                continue
+            score = _relevance_score(title, item.get("desc", ""), cat)
+            if score >= RELEVANCE_THRESHOLD:
+                item["_score"] = score
                 unique.append(item)
+            else:
+                total_irrelevant += 1
+
+        if not unique:
+            continue
         index[cat] = unique
 
-        # Fichier par catégorie (cumulatif, nettoyé)
+        # Fichier par catégorie (cumulatif)
         cat_file = FRESH_DIR / f"{cat}.jsonl"
         existing = []
         if cat_file.exists():
@@ -214,13 +317,11 @@ def save_knowledge(all_items):
                 for line in f:
                     try:
                         entry = json.loads(line)
-                        ts = entry.get("collected", "")
-                        if ts > cutoff.isoformat():
+                        if entry.get("collected", "") > cutoff.isoformat():
                             existing.append(entry)
                     except json.JSONDecodeError:
                         continue
 
-        # Ajouter les nouveaux
         for item in unique:
             existing.append({
                 "title": item["title"],
@@ -228,21 +329,24 @@ def save_knowledge(all_items):
                 "desc": item.get("desc", ""),
                 "source": item["source"],
                 "collected": now.isoformat(),
+                "score": item.get("_score", 0),
             })
 
-        # Dédupliquer et sauver
+        # Dédupliquer et sauver (trié par score puis date)
         seen_titles = set()
         with open(cat_file, "w") as f:
-            for entry in sorted(existing, key=lambda x: x.get("collected", ""), reverse=True)[:200]:
+            sorted_entries = sorted(existing, key=lambda x: (x.get("score", 0), x.get("collected", "")), reverse=True)[:200]
+            for entry in sorted_entries:
                 if entry["title"] not in seen_titles:
                     seen_titles.add(entry["title"])
                     f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
-        print(f"  ✓ {cat}: {len(unique)} nouveaux → {cat_file} ({len(seen_titles)} total)")
+        print(f"  ✓ {cat}: {len(unique)} pertinents → {cat_file} ({len(seen_titles)} total)")
 
-    # Index global
+    _save_global_hashes()
+
     total = sum(len(v) for v in index.values())
-    print(f"\n  ★ {total} articles collectés dans .sam/fresh/")
+    print(f"\n  ★ {total} articles pertinents | {total_filtered} doublons filtrés | {total_irrelevant} non pertinents")
     return index
 
 
@@ -251,22 +355,46 @@ def save_knowledge(all_items):
 # ══════════════════════════════════════════════════════════════
 
 def collect():
-    print(f"\n  ▸ Collecteur Fresh — {datetime.now().strftime('%d/%m/%Y %H:%M')}")
-    print(f"  ▸ Sources : {sum(len(v) for v in RSS_FEEDS.values())} flux RSS + GitHub\n")
+    now = datetime.now()
+    run_hour = now.hour
+    # Tier C : collecté seulement à 00h et 12h (2×/jour)
+    # Tier B : collecté 3 runs sur 4 (sauf 06h)
+    collect_tier_c = run_hour in (0, 12)
+    collect_tier_b = run_hour != 6
+
+    total_sources = sum(len(v) for v in RSS_FEEDS.values())
+    active_sources = 0
+    for cat, feeds in RSS_FEEDS.items():
+        for name, url, tier in feeds:
+            if tier == "C" and not collect_tier_c:
+                continue
+            if tier == "B" and not collect_tier_b:
+                continue
+            active_sources += 1
+
+    print(f"\n  ▸ Collecteur Fresh — {now.strftime('%d/%m/%Y %H:%M')}")
+    print(f"  ▸ Sources actives : {active_sources}/{total_sources} (Tiers: A toujours, B {'✓' if collect_tier_b else '✗'}, C {'✓' if collect_tier_c else '✗'})\n")
 
     all_items = {}
     for cat, feeds in RSS_FEEDS.items():
+        skipped = 0
         print(f"  [{cat}]")
         items = []
-        for name, url in feeds:
+        for name, url, tier in feeds:
+            if tier == "C" and not collect_tier_c:
+                skipped += 1; continue
+            if tier == "B" and not collect_tier_b:
+                skipped += 1; continue
             if "github.com/trending" in url:
                 items.extend(scrape_github_trending())
             elif "wikipedia.org" in url:
-                continue  # Wikipedia scraping plus complexe → à ajouter plus tard
+                continue
             else:
                 items.extend(fetch_rss(name, url))
-            time.sleep(0.3)  # Politesse entre les requêtes
+            time.sleep(0.3)
         all_items[cat] = items
+        if skipped:
+            print(f"    ({skipped} flux Tier {'B' if not collect_tier_b else 'C'} ignorés ce run)")
         print()
 
     save_knowledge(all_items)
