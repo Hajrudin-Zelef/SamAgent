@@ -4,7 +4,7 @@ Priorité:
   1. RAG local  (.sam/fresh/)        → connaissances pré-collectées
   2. OpenSERP   (localhost:7000)     → recherche web locale gratuite
   3. TrendsMCP  (API distante)       → tendances 25+ sources
-  4. SearxNG    (localhost:8080)     → méta-recherche auto-hébergée
+  4. SearxNG    (localhost:8088)     → méta-recherche auto-hébergée
   5. DuckDuckGo (API distante)       → fallback gratuit
 """
 import requests
@@ -88,7 +88,7 @@ def trendsmcp_search(query: str) -> str:
 
 # ── Niveau 4 : SearxNG ─────────────────────────────────────
 
-SEARXNG_URL = "http://localhost:8080"
+SEARXNG_URL = "http://localhost:8088"
 
 def searxng_search(query: str, max_results: int = 5) -> str:
     try:
