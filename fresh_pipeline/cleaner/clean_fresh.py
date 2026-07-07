@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Nettoyeur IA — DeepSeek V4 Flash structure, trie et nettoie les données collectées.
-Lancement: python3 scripts/clean_fresh.py
-Appelé automatiquement après collect_fresh.py
+Nettoyeur IA — DeepSeek (primaire) + OpenRouter (fallback).
+Structure, trie et nettoie les données collectées.
+Lancement automatique après collect_fresh.py
 """
 import os, json, sys, time
 from pathlib import Path
@@ -16,26 +16,85 @@ FRESH_DIR = BASE / ".sam" / "fresh"
 CLEAN_DIR = BASE / ".sam" / "fresh_clean"
 CLEAN_DIR.mkdir(parents=True, exist_ok=True)
 
-API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
-API_URL = "https://api.deepseek.com/v1/chat/completions"
-MODEL = "deepseek-chat"  # Plus rapide pour structuration, moins cher
+# ── Configuration API ──────────────────────────────────────
+DEEPSEEK_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
+OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 
-BATCH_SIZE = 50  # Articles par batch
-MAX_ARTICLES_PER_CAT = 80  # Garder max 80 articles par catégorie avant nettoyage
-MAX_DESC_LEN = 250  # Tronquer les descriptions longues
-COST_PER_1K_INPUT = 0.0002   # $0.20/1M tokens
-COST_PER_1K_OUTPUT = 0.00088  # $0.88/1M tokens
+DEEPSEEK_URL = "https://api.deepseek.com/v1/chat/completions"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-SYSTEM_PROMPT = """Nettoie cette liste d'articles. SUPPRIME spam, pubs, doublons, liens morts. Pour chaque article gardé: résumé 1 phrase FR (max 120 chars), score 1-10. Trie par score décroissant. Max 25 articles. Format JSON strict: [{"title":"","link":"","source":"","summary":"","score":8}]"""
+# Primaire: DeepSeek Chat (rapide, économique)
+PRIMARY_MODEL = "deepseek-chat"
+PRIMARY_KEY = DEEPSEEK_KEY
+PRIMARY_URL = DEEPSEEK_URL
+
+# Fallback: modèle gratuit OpenRouter (ex: Llama 3.1 8B)
+FALLBACK_MODEL = "meta-llama/llama-3.1-8b-instruct"
+FALLBACK_KEY = OPENROUTER_KEY
+FALLBACK_URL = OPENROUTER_URL
+
+BATCH_SIZE = 20
+MAX_ARTICLES_PER_CAT = 80
+MAX_DESC_LEN = 250
+
+SYSTEM_PROMPT = """Tu es un curator de contenu expert. Nettoie cette liste d'articles.
+
+RÈGLES STRICTES:
+1. SUPPRIME: spam, pubs, contenu hors-sujet, articles sans titre valide, liens morts (URL ne commençant pas par http)
+2. Pour chaque article GARDÉ, produis:
+   - "summary": résumé de 2-3 phrases MAX en français, objectif et informatif
+   - "keywords": 3-5 mots-clés principaux en français, séparés par des virgules
+   - "urgency": niveau d'urgence de 1 à 5 (5=critique/immédiat, 3=important, 1=anecdotique)
+   - "score": score de 1 à 10 (10=majeur/incontournable, 1=mineur)
+3. TRIE par score décroissant
+4. MAX 20 articles en sortie
+
+Format JSON STRICT (pas de markdown, pas d'explication):
+[{"title":"","link":"","source":"","summary":"","keywords":"","urgency":3,"score":8}]"""
+
+
+def call_api(url: str, key: str, model: str, messages: list, timeout: int = 60) -> dict:
+    """Appelle une API LLM (DeepSeek ou OpenRouter)."""
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
+    if "openrouter" in url:
+        headers["HTTP-Referer"] = "https://mediatec.ci"
+        headers["X-Title"] = "SamAgent Fresh Cleaner"
+
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0.1,
+        "max_tokens": 4096,
+        "stream": False,
+    }
+    r = requests.post(url, headers=headers, json=payload, timeout=timeout)
+    r.raise_for_status()
+    return r.json()
+
+
+def parse_response(resp: dict) -> list:
+    """Parse la réponse JSON de l'API."""
+    content = resp["choices"][0]["message"]["content"].strip()
+    if content.startswith("```"):
+        content = content.split("\n", 1)[1]
+        if content.endswith("```"):
+            content = content[:-3]
+    return json.loads(content)
+
+
+def estimate_cost(resp: dict, input_price: float, output_price: float) -> float:
+    """Estime le coût d'un appel API."""
+    usage = resp.get("usage", {})
+    inp = usage.get("prompt_tokens", 0)
+    out = usage.get("completion_tokens", 0)
+    return (inp / 1000) * input_price + (out / 1000) * output_price
 
 
 def clean_batch(articles: list, batch_num: int) -> list:
-    """Envoie un batch d'articles à DeepSeek pour nettoyage."""
-    if not API_KEY:
-        print("  ⚠ DEEPSEEK_API_KEY non définie dans .env")
-        return articles
-
-    # Préparer l'input (tronqué)
+    """Nettoie un batch — DeepSeek primaire, OpenRouter fallback."""
     input_lines = []
     for i, art in enumerate(articles):
         title = art.get("title", "")[:200]
@@ -45,53 +104,36 @@ def clean_batch(articles: list, batch_num: int) -> list:
         input_lines.append(f"[{i}] {title}\n    URL: {link}\n    Source: {src}\n    Description: {desc}")
 
     user_msg = "Articles à nettoyer:\n\n" + "\n\n".join(input_lines)
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_msg}]
 
-    headers = {
-        "Authorization": f"Bearer {API_KEY}",
-        "Content-Type": "application/json",
-    }
-    payload = {
-        "model": MODEL,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_msg},
-        ],
-        "temperature": 0.1,
-        "max_tokens": 4096,
-        "stream": False,
-    }
+    # Essayer primaire (DeepSeek)
+    for attempt, (url, key, model, label, inp_cost, out_cost) in enumerate([
+        (PRIMARY_URL, PRIMARY_KEY, PRIMARY_MODEL, "DeepSeek", 0.0002, 0.00088),
+        (FALLBACK_URL, FALLBACK_KEY, FALLBACK_MODEL, "OpenRouter", 0.0, 0.0),
+    ]):
+        if not key:
+            continue
+        try:
+            resp = call_api(url, key, model, messages)
+            cleaned = parse_response(resp)
+            if isinstance(cleaned, list) and cleaned:
+                cost = estimate_cost(resp, inp_cost, out_cost)
+                tag = "✓" if attempt == 0 else "⚠ fallback"
+                print(f"  {tag} batch {batch_num} [{label}]: {len(articles)} → {len(cleaned)} articles (${cost:.4f})", flush=True)
+                return cleaned
+            else:
+                print(f"  ⚠ batch {batch_num} [{label}]: format invalide")
+        except json.JSONDecodeError:
+            print(f"  ⚠ batch {batch_num} [{label}]: JSON invalide")
+        except requests.exceptions.HTTPError as e:
+            print(f"  ⚠ batch {batch_num} [{label}]: HTTP {e.response.status_code}")
+        except Exception as e:
+            print(f"  ⚠ batch {batch_num} [{label}]: {e}")
 
-    try:
-        r = requests.post(API_URL, headers=headers, json=payload, timeout=60)
-        r.raise_for_status()
-        resp = r.json()
-        content = resp["choices"][0]["message"]["content"].strip()
+        if attempt == 0 and key == PRIMARY_KEY:
+            print(f"  → Tentative fallback OpenRouter...", flush=True)
 
-        # Extraire le JSON de la réponse (parfois entouré de ```json)
-        if content.startswith("```"):
-            content = content.split("\n", 1)[1]
-            if content.endswith("```"):
-                content = content[:-3]
-        cleaned = json.loads(content)
-        if isinstance(cleaned, list):
-            # Estimer le coût
-            usage = resp.get("usage", {})
-            input_tokens = usage.get("prompt_tokens", 0)
-            output_tokens = usage.get("completion_tokens", 0)
-            cost = (input_tokens / 1000) * COST_PER_1K_INPUT + (output_tokens / 1000) * COST_PER_1K_OUTPUT
-            print(f"  ✓ batch {batch_num}: {len(articles)} → {len(cleaned)} articles (${cost:.4f})", flush=True)
-            return cleaned
-        else:
-            print(f"  ⚠ batch {batch_num}: format invalide, gardé tel quel")
-            return articles
-    except json.JSONDecodeError:
-        print(f"  ⚠ batch {batch_num}: JSON invalide dans la réponse, gardé tel quel")
-        return articles
-    except requests.exceptions.HTTPError as e:
-        print(f"  ⚠ batch {batch_num}: HTTP {e.response.status_code} — {e.response.text[:100]}")
-    except Exception as e:
-        print(f"  ⚠ batch {batch_num}: {e}")
-
+    print(f"  ✗ batch {batch_num}: échec primaire + fallback, gardé tel quel")
     return articles
 
 
@@ -106,20 +148,17 @@ def clean_category(cat_file: Path) -> tuple:
     if not articles:
         return 0, 0
 
-    # Garder les MAX_ARTICLES_PER_CAT plus récents
     articles = articles[:MAX_ARTICLES_PER_CAT]
     original_count = len(articles)
     cleaned_all = []
 
-    # Traiter par batches
     for i in range(0, len(articles), BATCH_SIZE):
         batch = articles[i:i + BATCH_SIZE]
         cleaned = clean_batch(batch, i // BATCH_SIZE + 1)
         cleaned_all.extend(cleaned)
         if i + BATCH_SIZE < len(articles):
-            time.sleep(0.5)  # Rate limit politesse
+            time.sleep(0.5)
 
-    # Sauvegarder version nettoyée
     cat_name = cat_file.stem
     clean_file = CLEAN_DIR / f"{cat_name}.jsonl"
     with open(clean_file, "w") as f:
@@ -131,13 +170,19 @@ def clean_category(cat_file: Path) -> tuple:
 
 def clean_all():
     """Nettoie toutes les catégories."""
-    if not API_KEY:
-        print("  ✗ DEEPSEEK_API_KEY non définie dans .env — ajoute ta clé DeepSeek")
-        print("    echo 'DEEPSEEK_API_KEY=sk-...' >> .env")
+    primary_ok = bool(PRIMARY_KEY)
+    fallback_ok = bool(FALLBACK_KEY)
+
+    if not primary_ok and not fallback_ok:
+        print("  ✗ Aucune clé API configurée — ajoute DEEPSEEK_API_KEY ou OPENROUTER_API_KEY dans .env")
         return
 
-    print(f"\n  ▸ Nettoyeur IA — DeepSeek Chat — {datetime.now().strftime('%d/%m/%Y %H:%M')}", flush=True)
-    print(f"  ▸ Modèle: {MODEL} | Max {MAX_ARTICLES_PER_CAT} articles/catégorie\n", flush=True)
+    mode = "DeepSeek" if primary_ok else "OpenRouter"
+    if primary_ok and fallback_ok:
+        mode += " + fallback OpenRouter"
+
+    print(f"\n  ▸ Nettoyeur IA — {mode} — {datetime.now().strftime('%d/%m/%Y %H:%M')}", flush=True)
+    print(f"  ▸ Batch: {BATCH_SIZE} articles | Max: {MAX_ARTICLES_PER_CAT}/catégorie\n", flush=True)
 
     total_before = 0
     total_after = 0
