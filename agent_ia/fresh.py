@@ -8,6 +8,7 @@ from typing import Optional
 
 BASE = Path(__file__).resolve().parent.parent
 FRESH_DIR = BASE / ".sam" / "fresh"
+CLEAN_DIR = BASE / ".sam" / "fresh_clean"
 
 # Catégories avec leurs mots-clés de matching
 CATEGORY_KEYWORDS = {
@@ -65,7 +66,7 @@ _CACHE_TTL = 300  # 5 minutes
 
 
 def _load_category(cat: str) -> list:
-    """Charge les articles d'une catégorie depuis le fichier jsonl."""
+    """Charge les articles d'une catégorie — préfère la version nettoyée."""
     global _cache, _cache_ts
     import time as _time
 
@@ -77,24 +78,26 @@ def _load_category(cat: str) -> list:
     if cat in _cache:
         return _cache[cat]
 
-    fpath = FRESH_DIR / f"{cat}.jsonl"
-    if not fpath.exists():
-        _cache[cat] = []
-        return []
+    # Préférer fresh_clean/ (nettoyé par DeepSeek), fallback fresh/
+    for data_dir in [CLEAN_DIR, FRESH_DIR]:
+        fpath = data_dir / f"{cat}.jsonl"
+        if fpath.exists():
+            articles = []
+            try:
+                with open(fpath) as f:
+                    for line in f:
+                        try:
+                            articles.append(json.loads(line))
+                        except json.JSONDecodeError:
+                            continue
+            except OSError:
+                pass
+            if articles:
+                _cache[cat] = articles
+                return articles
 
-    articles = []
-    try:
-        with open(fpath) as f:
-            for line in f:
-                try:
-                    articles.append(json.loads(line))
-                except json.JSONDecodeError:
-                    continue
-    except OSError:
-        pass
-
-    _cache[cat] = articles
-    return articles
+    _cache[cat] = []
+    return []
 
 
 def search(query: str, max_results: int = 8) -> str:

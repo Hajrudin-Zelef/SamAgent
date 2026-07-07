@@ -270,6 +270,14 @@ def collect():
         print()
 
     save_knowledge(all_items)
+
+    # Nettoyage IA automatique après collecte
+    try:
+        from clean_fresh import clean_all
+        clean_all()
+    except Exception as e:
+        print(f"  ⚠ Nettoyage IA ignoré: {e}")
+
     print(f"  ✓ Terminé — prochaine collecte dans 6h\n")
 
 
