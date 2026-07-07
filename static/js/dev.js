@@ -19,6 +19,7 @@ function checkDevPass() {
   if (typeof DEVSPACE_PASS !== 'undefined' && input.value === DEVSPACE_PASS) {
     err.style.display = 'none';
     input.value = '';
+    fetch('/api/dev/unlock', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pass: DEVSPACE_PASS})});
     sessionStorage.setItem('devspace_pass', '1');
     checkAuth();
   } else {

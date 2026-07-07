@@ -1,7 +1,7 @@
 # SamAgent — Marexsoft Corporation
 # Créé par Kouassi Marius
 
-import os, json, threading
+import os, json, threading, logging
 from flask import Blueprint, request, jsonify, session
 from core.config import email_to_conv_path
 from core.crypto_utils import encrypt_file_data, decrypt_file_data
@@ -11,6 +11,8 @@ CONVS_LOCK = threading.Lock()
 _MAX_SIZE = 20 * 1024 * 1024        # 20 Mo max
 _TRIGGER_SIZE = int(_MAX_SIZE * 0.6)  # 12 Mo = seuil compression
 
+_log = logging.getLogger("convs")
+
 def _load_convs(path):
     """Load conversations with automatic migration from plaintext."""
     enc_path = path + ".enc"
@@ -19,8 +21,8 @@ def _load_convs(path):
         try:
             with open(enc_path, "rb") as f:
                 return decrypt_file_data(f.read()).get("conversations", {})
-        except Exception:
-            pass
+        except (json.JSONDecodeError, OSError, ValueError) as e:
+            _log.warning("Décryptage conversations échoué pour %s: %s", path, e)
     # Try plaintext (migration)
     if os.path.exists(path):
         try:
@@ -43,6 +45,8 @@ def _save_convs(path, convs):
     data = {"conversations": convs}
     with open(tmp, "wb") as f:
         f.write(encrypt_file_data(data))
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, enc_path)
 
 def _compress(convs):

@@ -5,17 +5,6 @@
 """Chiffrement coffre — AES-256-GCM + PBKDF2-SHA256 (cryptography lib)."""
 import os, sys, json
 
-# ── Auto-install requirements (only if missing) ──
-try:
-    import cryptography
-except ImportError:
-    import subprocess
-    _req = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "requirements.txt")
-    subprocess.check_call(
-        [sys.executable, "-m", "pip", "install", "-r", _req, "--quiet"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-    )
-
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives import hashes

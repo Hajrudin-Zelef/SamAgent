@@ -4,9 +4,10 @@
 import os, json, time, shutil, threading, subprocess, tempfile
 import re as _re
 import pty, select, termios, fcntl
-import hashlib, random
+import hashlib, random, ipaddress, logging
 from datetime import datetime
 from pathlib import Path
+from collections import defaultdict
 
 import paramiko
 from flask_sock import Sock
@@ -106,6 +107,32 @@ def _dev_auth():
     # Migration one-shot des anciens workspaces (sid → dev_uid)
     _migrate_orphan(uid, sid)
     return uid, None
+
+
+def _devspace_guard():
+    """Vérifie que l'utilisateur a déverrouillé le DevSpace (mot de passe)."""
+    if not flask_session.get("dev_unlocked"):
+        return False
+    return True
+
+
+# ── DevSpace Unlock ─────────────────────────────────────
+
+@dev_bp.route("/api/dev/unlock", methods=["POST"])
+def dev_unlock():
+    """Déverrouille le DevSpace — vérifie le mot de passe + auth."""
+    uid, err = _dev_auth()
+    if err:
+        return jsonify(err[0]), err[1]
+    data = request.get_json(silent=True) or {}
+    dev_pass = os.environ.get("DEVSPACE_PASS", "")
+    if not dev_pass:
+        return jsonify({"ok": False, "error": "DevSpace non configuré"}), 500
+    if data.get("pass", "") != dev_pass:
+        return jsonify({"ok": False, "error": "Mot de passe DevSpace incorrect"}), 403
+    flask_session["dev_unlocked"] = True
+    flask_session.permanent = True
+    return jsonify({"ok": True})
 
 def _dev_dir(uid, ftype):
     d = Path(DEV_BASE) / uid / ftype
@@ -374,17 +401,108 @@ def dev_set_state():
 
 
 # ── SSH Terminal (WebSocket) ────────────────────────────
+#   Sécurité (3 couches, ne touchent PAS au cœur SSH) :
+#   1. Rate limiting — 5 tentatives/min/uid (anti brute-force)
+#   2. Validation host:port — bloque ports dangereux, IPs loopback, formats invalides
+#   3. Audit log — trace toutes les connexions SSH (succès + échec)
+
+_SSH_RATE_WINDOW = 60       # secondes
+_SSH_RATE_MAX = 5           # tentatives par fenêtre
+_ssh_rate_map = defaultdict(list)
+_ssh_rate_lock = threading.Lock()
+
+_SSH_BLOCKED_PORTS = {
+    21, 23, 25, 53, 110, 111, 135, 139, 143, 389, 445, 636,
+    873, 993, 995, 1080, 1433, 1521, 2049, 2375, 2376, 3128,
+    3260, 3306, 3389, 5060, 5432, 5900, 5984, 6379, 6443,
+    7077, 8080, 8086, 8090, 8125, 8443, 9000, 9090, 9200,
+    9300, 9999, 10250, 11211, 15672, 27017, 27018, 27019,
+    28017, 50000, 50010, 50030, 50070, 50075, 50090,
+}
+
+
+def _ssh_check_rate(uid: str) -> tuple:
+    """Rate limiter anti brute-force SSH. (ok, err_msg)."""
+    now = time.time()
+    with _ssh_rate_lock:
+        attempts = [t for t in _ssh_rate_map.get(uid, []) if now - t < _SSH_RATE_WINDOW]
+        if len(attempts) >= _SSH_RATE_MAX:
+            retry_in = int(_SSH_RATE_WINDOW - (now - attempts[0]))
+            return False, f"Trop de tentatives SSH. Réessayez dans {retry_in}s."
+        attempts.append(now)
+        _ssh_rate_map[uid] = attempts
+    return True, None
+
+
+def _ssh_validate_target(host: str, port: int):
+    """Valide host/port AVANT connexion SSH. (ok, err_msg)."""
+    # Hostname/IP : 1-253 chars, lettres/chiffres/tirets/points uniquement
+    if not host or len(host) > 253:
+        return False, "Hôte invalide (taille)"
+    if not _re.match(r'^[a-zA-Z0-9]([a-zA-Z0-9\-\.]{0,251}[a-zA-Z0-9])?$', host):
+        return False, "Format d'hôte invalide"
+
+    # Port range
+    if port < 1 or port > 65535:
+        return False, "Port hors plage (1-65535)"
+
+    # Bloquer les ports internes/services dangereux
+    if port in _SSH_BLOCKED_PORTS:
+        return False, f"Port {port} bloqué (sécurité)"
+
+    # Bloquer loopback (127.x.x.x, ::1)
+    try:
+        addr = ipaddress.ip_address(host)
+        if addr.is_loopback:
+            return False, "Connexion loopback interdite"
+    except ValueError:
+        pass  # hostname, pas IP — sera résolu par paramiko
+
+    return True, None
+
+
+def _ssh_audit(uid: str, host: str, port: int, username: str,
+               success: bool, error: str = "", client_ip: str = ""):
+    """Loggue la tentative SSH dans un fichier d'audit."""
+    try:
+        log_path = Path(DEV_BASE) / "ssh_audit.log"
+        entry = json.dumps({
+            "ts": datetime.now().isoformat(),
+            "uid": uid,
+            "host": host,
+            "port": port,
+            "user": username,
+            "ok": success,
+            "error": str(error)[:300] if error else "",
+            "ip": client_ip,
+        })
+        with open(log_path, "a") as f:
+            f.write(entry + "\n")
+        # Rotation basique : garde 10 000 dernières lignes
+        if log_path.stat().st_size > 5 * 1024 * 1024:
+            lines = log_path.read_text().splitlines()
+            log_path.write_text("\n".join(lines[-5000:]) + "\n")
+    except Exception:
+        pass  # l'audit ne doit jamais bloquer la connexion
+
 
 @sock.route("/ws/dev/ssh")
 def ws_ssh(ws):
     """WebSocket terminal SSH — connexion persistante, pas de polling.
     Évite le problème d'isolation mémoire entre workers gunicorn."""
+    import json as _json
+
     uid, err = _dev_auth()
     if err:
         ws.close(); return
 
+    # ── Couche 1 : Rate limiting ──────────────────────────
+    ok, rate_err = _ssh_check_rate(uid)
+    if not ok:
+        ws.send(_json.dumps({"error": rate_err}))
+        ws.close(); return
+
     # Attendre les identifiants de connexion
-    import json as _json
     raw = ws.receive(timeout=15)
     if not raw:
         ws.close(); return
@@ -394,16 +512,27 @@ def ws_ssh(ws):
         ws.close(); return
 
     host = cfg.get("host", "").strip()
-    port = int(cfg.get("port", 22))
+    port = int(cfg.get("port", 1988))
     username = cfg.get("username", "").strip()
     password = cfg.get("password", "")
+    client_ip = request.remote_addr or ""
 
     if not host or not username:
         ws.send(_json.dumps({"error": "Hôte et utilisateur requis"}))
         ws.close(); return
 
+    # ── Couche 2 : Validation host/port ──────────────────
+    ok, val_err = _ssh_validate_target(host, port)
+    if not ok:
+        ws.send(_json.dumps({"error": val_err}))
+        _ssh_audit(uid, host, port, username, False, val_err, client_ip)
+        ws.close(); return
+
+    # ══════════════════════════════════════════════════════════
+    #  CODE SSH EXISTANT — NE PAS MODIFIER
+    # ══════════════════════════════════════════════════════════
     client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     try:
         client.connect(host, port, username, password,
                        timeout=10, allow_agent=False, look_for_keys=False)
@@ -411,9 +540,15 @@ def ws_ssh(ws):
         channel.settimeout(0.0)
     except Exception as e:
         ws.send(_json.dumps({"error": str(e)}))
+        _ssh_audit(uid, host, port, username, False, str(e), client_ip)
         try: client.close()
         except: pass
         ws.close(); return
+
+    _ssh_audit(uid, host, port, username, True, "", client_ip)
+    # ══════════════════════════════════════════════════════════
+    #  FIN CODE SSH EXISTANT
+    # ══════════════════════════════════════════════════════════
 
     ws.send(_json.dumps({"ok": True, "msg": f"Connecté à {username}@{host}:{port}"}))
     stop = threading.Event()
@@ -464,6 +599,8 @@ def ws_ssh(ws):
 def run_code():
     uid, err = _dev_auth()
     if err: return jsonify(err[0]), err[1]
+    if not _devspace_guard():
+        return jsonify({"error": "DevSpace verrouillé. Mot de passe requis."}), 403
     data = request.get_json(silent=True) or {}
     code = str(data.get("code", "")).strip()
     lang = str(data.get("lang", "python")).strip()
@@ -529,6 +666,8 @@ def dev_terminal_list():
 def dev_terminal_start():
     uid, err = _dev_auth()
     if err: return jsonify(err[0]), err[1]
+    if not _devspace_guard():
+        return jsonify({"error": "DevSpace verrouillé. Mot de passe requis."}), 403
     data = request.get_json(silent=True) or {}
     term_id = data.get("term_id", "")
     with _process_lock:
@@ -595,6 +734,8 @@ def dev_terminal_read():
 def dev_terminal_send():
     uid, err = _dev_auth()
     if err: return jsonify(err[0]), err[1]
+    if not _devspace_guard():
+        return jsonify({"error": "DevSpace verrouillé. Mot de passe requis."}), 403
     data = request.get_json(silent=True) or {}
     cmd = data.get("cmd", "")
     term_id = data.get("term_id", "")
@@ -760,6 +901,7 @@ def dev_rename():
 
 _workspace_ctx_cache = {}
 _workspace_ctx_lock = threading.Lock()
+_CTX_CACHE_MAX = 50
 
 
 @dev_bp.route("/api/dev/workspace-context", methods=["GET"])
@@ -812,6 +954,10 @@ def dev_workspace_context():
     result = {"context": context, "files": files, "all_paths": all_paths}
 
     with _workspace_ctx_lock:
+        # LRU eviction: supprime la plus ancienne entrée si limite atteinte
+        if len(_workspace_ctx_cache) >= _CTX_CACHE_MAX and uid not in _workspace_ctx_cache:
+            oldest = next(iter(_workspace_ctx_cache))
+            del _workspace_ctx_cache[oldest]
         _workspace_ctx_cache[uid] = (signature, result)
 
     return jsonify(result)

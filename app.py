@@ -11,7 +11,7 @@ import os
 from dotenv import load_dotenv
 load_dotenv()
 
-from flask import Flask
+from flask import Flask, request, jsonify
 from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_session import Session
 from flask_compress import Compress
@@ -72,17 +72,30 @@ app.register_blueprint(dev_bp)
 sock.init_app(app)
 app.register_blueprint(auth_bp)
 
-# ── Rate limits: handled via Redis in future ──
+# ── CSRF protection (Content-Type check) ────────────────────────────────────
+@app.before_request
+def csrf_protect_json():
+    """Bloque requêtes POST/PUT/DELETE sans Content-Type application/json.
+    Protège contre CSRF par formulaire HTML (qui ne peut pas envoyer de JSON).
+    Exceptions: /api/upload (multipart)."""
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        if request.path == "/api/upload":
+            return
+        ct = (request.content_type or "").lower()
+        if "application/json" not in ct:
+            return jsonify({"error": "CSRF protection: JSON requis"}), 403
 
 # ── Cache statique (1 an, fingerprint par ?v= dans le HTML) ───────────────────
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 31536000
 @app.after_request
-def add_cache_headers(resp):
+def add_response_headers(resp):
     if resp.status_code == 200 and resp.content_type and resp.content_type.startswith("text/html"):
         resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     elif resp.status_code == 200:
         resp.headers["X-Robots-Tag"] = "noindex"
     resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "SAMEORIGIN"
+    resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     return resp
 
 # ── Dev launch ────────────────────────────────────────────────────────────────

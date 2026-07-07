@@ -1,13 +1,26 @@
 # SamAgent — Marexsoft Corporation
 # Créé par Kouassi Marius
 
-import os, json, sqlite3
+import os, json, sqlite3, hashlib
 from flask import Blueprint, jsonify, render_template, session, send_from_directory, request
+import redis as _redis_mod
 
 from core.config import PROVIDERS, SYSTEM_PROMPTS, get_sess
 from core.auth import DB_FILE
 
 core_bp = Blueprint("core", __name__)
+
+# ── Redis pool partagé (db → client) ──
+_redis_pool = {}
+def _get_redis(db: int):
+    """Retourne un client Redis partagé pour le db donné."""
+    if db not in _redis_pool:
+        _redis_pool[db] = _redis_mod.Redis(
+            host="127.0.0.1", port=6379, db=db,
+            decode_responses=True,
+            password=os.environ.get("REDIS_PASSWORD") or None,
+        )
+    return _redis_pool[db]
 
 
 @core_bp.route("/sw.js")
@@ -69,12 +82,12 @@ def agent_code():
 @core_bp.route("/api/agent-code/convs", methods=["GET", "POST"])
 def agent_code_convs():
     """Agent Code memory — RAM + Redis, same pattern as DevSpace Coder."""
-    import hashlib, redis as _r
+    import hashlib
     email = session.get("user_email")
     if not email:
         return jsonify({"error": "Non authentifié"}), 401
     _uid = "ac:" + hashlib.sha256(email.encode()).hexdigest()[:16]
-    _db = _r.Redis(host="127.0.0.1", port=6379, db=2, decode_responses=True, password=os.environ.get("REDIS_PASSWORD") or None)
+    _db = _get_redis(2)
     _key = "agent_code_convs:" + _uid
 
     if request.method == "GET":
@@ -150,8 +163,7 @@ def user_prefs():
     if not email:
         return jsonify({"error": "Non authentifié"}), 401
 
-    import hashlib, redis as _redis_mod, os as _os_mod
-    _r = _redis_mod.Redis(host="127.0.0.1", port=6379, db=1, decode_responses=True, password=_os_mod.environ.get("REDIS_PASSWORD") or None)
+    _r = _get_redis(1)
     _key = f"prefs:{hashlib.sha256(email.encode()).hexdigest()[:16]}"
 
     if request.method == "GET":

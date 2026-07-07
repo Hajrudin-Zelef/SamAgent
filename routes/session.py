@@ -1,7 +1,7 @@
 # SamAgent — Marexsoft Corporation
 # Créé par Kouassi Marius
 
-import os, json, uuid, re, socket, ipaddress, urllib.parse
+import os, json, uuid, re, socket, ipaddress, urllib.parse, time
 from datetime import datetime
 import requests as req
 from flask import Blueprint, request, jsonify, session, Response
@@ -268,6 +268,7 @@ def api_stream():
     def generate():
         import logging
         _log = logging.getLogger("samagent.stream")
+        deadline = time.time() + 600  # 10 min max
         # Map effort to temperature
         temp_map = {"low": 0.7, "medium": 0.3, "high": 0.1}
         temperature = temp_map.get(effort, 0.3)
@@ -718,7 +719,7 @@ def api_stream():
         def _stream_api(msgs):
             full = ""
             try:
-                with req.post(url, headers=headers, json={**payload, "messages": msgs}, stream=True, timeout=90) as r:
+                with req.post(url, headers=headers, json={**payload, "messages": msgs}, stream=True, timeout=(10, 60)) as r:
                     r.raise_for_status()
                     for line in r.iter_lines():
                         if line:
@@ -746,6 +747,10 @@ def api_stream():
         first_response, err = _stream_api(messages)
         if err:
             yield "data: " + json.dumps({"error": err}) + "\n\n"
+            return
+
+        if time.time() > deadline:
+            yield "data: " + json.dumps({"error": "Timeout — la requête a dépassé 10 minutes"}) + "\n\n"
             return
 
         should_search = web_search_enabled or (first_response and any(k in first_response.lower() for k in NO_KNOW))

@@ -61,7 +61,7 @@ def _rate_limit(key_prefix, max_req=10, window=60):
         @wraps(f)
         def wrapper(*args, **kwargs):
             try:
-                ip = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown")
+                ip = request.remote_addr or "unknown"
                 key = f"ratelimit:{key_prefix}:{ip}"
                 pipe = _redis_rate_client.pipeline()
                 pipe.incr(key)
