@@ -19,6 +19,8 @@ ExecStart=/home/sam/.local/bin/gunicorn app:app \
     --log-level warning
 Restart=always
 RestartSec=3
+MemoryMax=512M
+CPUQuota=200%
 
 [Install]
 WantedBy=multi-user.target

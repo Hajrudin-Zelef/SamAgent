@@ -176,3 +176,59 @@ def user_prefs():
         data = request.get_json(silent=True) or {}
         _r.setex(_key, 86400 * 365, json.dumps(data))
         return jsonify({"saved": True})
+
+
+@core_bp.route("/api/health/fresh")
+def health_fresh():
+    """Endpoint santé du pipeline fraîcheur."""
+    import os as _os
+    from datetime import datetime as _dt
+
+    status = {"ok": True, "timestamp": _dt.now().isoformat()}
+
+    # Vérifier données fraîches
+    fresh_base = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), ".sam")
+    clean_dir = _os.path.join(fresh_base, "fresh_clean")
+    raw_dir = _os.path.join(fresh_base, "fresh")
+
+    for label, d in [("fresh_clean", clean_dir), ("fresh", raw_dir)]:
+        if _os.path.isdir(d):
+            articles = 0
+            latest = ""
+            for f in sorted(_os.listdir(d)):
+                if f.endswith(".jsonl.gz") or f.endswith(".jsonl"):
+                    fpath = _os.path.join(d, f)
+                    size_kb = _os.path.getsize(fpath) / 1024
+                    # Compter les lignes
+                    try:
+                        import gzip
+                        opener = gzip.open if f.endswith(".gz") else open
+                        with opener(fpath, "rt", encoding="utf-8") as fh:
+                            lines = sum(1 for _ in fh)
+                        articles += lines
+                    except Exception:
+                        pass
+                    mtime = _dt.fromtimestamp(_os.path.getmtime(fpath)).isoformat()
+                    if mtime > latest:
+                        latest = mtime
+            status[label] = {"articles": articles, "updated": latest}
+        else:
+            status[label] = None
+
+    # Vérifier llama.cpp
+    try:
+        import requests as _req
+        r = _req.get("http://localhost:8083/health", timeout=2)
+        status["llama_cpp"] = "online" if r.status_code == 200 else "error"
+    except Exception:
+        status["llama_cpp"] = "offline"
+
+    # Vérifier OpenSERP
+    try:
+        import requests as _req
+        r = _req.get("http://localhost:7000/health", timeout=2)
+        status["openserp"] = "online" if r.status_code == 200 else "error"
+    except Exception:
+        status["openserp"] = "offline"
+
+    return jsonify(status)

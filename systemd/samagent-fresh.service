@@ -9,3 +9,5 @@ WorkingDirectory=/home/sam/SamAgent
 ExecStart=/usr/bin/python3 /home/sam/SamAgent/fresh_pipeline/collector/collect_fresh.py
 StandardOutput=journal
 StandardError=journal
+MemoryMax=256M
+CPUQuota=100%

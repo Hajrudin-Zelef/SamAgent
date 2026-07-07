@@ -9,6 +9,8 @@ WorkingDirectory=/home/sam/SamAgent
 ExecStart=/usr/bin/python3 /home/sam/SamAgent/fresh_pipeline/server/openserp_server.py 7000
 Restart=always
 RestartSec=10
+MemoryMax=256M
+CPUQuota=50%
 StandardOutput=journal
 StandardError=journal
 
