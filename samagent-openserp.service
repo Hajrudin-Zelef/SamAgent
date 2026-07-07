@@ -1,0 +1,16 @@
+[Unit]
+Description=SamAgent OpenSERP Search Service
+After=network.target
+
+[Service]
+Type=simple
+User=sam
+WorkingDirectory=/home/sam/SamAgent
+ExecStart=/usr/bin/python3 /home/sam/SamAgent/scripts/openserp_server.py --port 7000
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
