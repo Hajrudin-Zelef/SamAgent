@@ -293,7 +293,40 @@ def api_stream():
             elif messages:
                 messages[0]["content"] += mem_block
 
-        # 2. Contexte one-shot → préfixé au dernier message user
+        # 2. Date actuelle → injectée dans le system prompt
+        from datetime import datetime as _dt
+        now_str = _dt.now().strftime("%d/%m/%Y à %H:%M")
+        date_block = f"\n\n[Date actuelle : {now_str}. Tu es en 2026. Tes connaissances sont à jour jusqu'à mi-2026. Pour les questions d'actualité récente, appuie-toi sur les résultats de recherche web fournis.]"
+        sys_idx_d = next((i for i, m in enumerate(messages) if m.get("role") == "system"), None)
+        if sys_idx_d is not None:
+            messages[sys_idx_d]["content"] += date_block
+        elif messages:
+            messages[0]["content"] += date_block
+
+        # 2.5 Recherche web proactive (mode Fresh) → injectée AVANT l'appel LLM
+        fresh_search_results = None
+        if web_search_enabled and messages:
+            yield "data: " + json.dumps({"content": "\n\n🔍 *Recherche web en cours...*\n\n"}) + "\n\n"
+            try:
+                from agent_ia.search import web_search
+                user_q_fresh = ""
+                for m in reversed(messages):
+                    if m.get("role") == "user":
+                        user_q_fresh = str(m.get("content", ""))[:3000]
+                        break
+                if user_q_fresh:
+                    fresh_search_results = web_search(user_q_fresh)
+            except Exception:
+                fresh_search_results = None
+            if fresh_search_results:
+                user_idx = next((i for i in range(len(messages)-1, -1, -1) if messages[i].get("role") == "user"), None)
+                if user_idx is not None:
+                    messages[user_idx]["content"] = (
+                        f"[Résultats de recherche web en direct]\n{fresh_search_results}\n\n"
+                        f"[Question de l'utilisateur]\n{messages[user_idx]['content']}"
+                    )
+
+        # 3. Contexte one-shot → préfixé au dernier message user
         sam_contexts = sess.get("sam_contexts", []) if sess else []
         pending = [c for c in sam_contexts if not c["consumed"]]
         for c in pending:
@@ -460,7 +493,7 @@ def api_stream():
                         except Exception:
                             pass
             # Web search detection
-            should_search = web_search_enabled or (full and any(k in full.lower() for k in NO_KNOW))
+            should_search = (web_search_enabled and not fresh_search_results) or (full and any(k in full.lower() for k in NO_KNOW))
             if not should_search:
                 yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
                 yield "data: [DONE]\n\n"
@@ -571,7 +604,7 @@ def api_stream():
                                 yield "data: " + json.dumps({"content": c}) + "\n\n"
                         except Exception:
                             pass
-            should_search = web_search_enabled or (full and any(k in full.lower() for k in NO_KNOW))
+            should_search = (web_search_enabled and not fresh_search_results) or (full and any(k in full.lower() for k in NO_KNOW))
             if not should_search:
                 yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
                 yield "data: [DONE]\n\n"
@@ -660,7 +693,7 @@ def api_stream():
                                 yield "data: " + json.dumps({"content": c}) + "\n\n"
                         except Exception:
                             pass
-            should_search = web_search_enabled or (full and any(k in full.lower() for k in NO_KNOW))
+            should_search = (web_search_enabled and not fresh_search_results) or (full and any(k in full.lower() for k in NO_KNOW))
             if not should_search:
                 yield "data: " + json.dumps({"_model": effective_model_name}) + "\n\n"
                 yield "data: [DONE]\n\n"
