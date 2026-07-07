@@ -1,0 +1,24 @@
+[Unit]
+Description=SamAgent Flask App
+After=network.target
+
+[Service]
+Environment=PYTHONPATH=/home/sam/.local/lib/python3.12/site-packages
+User=sam
+WorkingDirectory=/home/sam/SamAgent
+ExecStart=/home/sam/.local/bin/gunicorn app:app \
+    --worker-class gthread \
+    --workers 2 \
+    --threads 8 \
+    --preload \
+    --max-requests 10000 \
+    --max-requests-jitter 1000 \
+    --bind 192.168.10.75:5000 \
+    --timeout 120 \
+    --keep-alive 5 \
+    --log-level warning
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

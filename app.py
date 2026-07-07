@@ -31,6 +31,15 @@ os.makedirs(HISTORY_DIR, exist_ok=True)
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 
+# ── Jinja2 bytecode cache (évite de re-parser les templates) ────────────────
+_jinja_cache = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".sam", "jinja_cache")
+os.makedirs(_jinja_cache, exist_ok=True)
+try:
+    from jinja2 import FileSystemBytecodeCache
+    app.jinja_env.bytecode_cache = FileSystemBytecodeCache(_jinja_cache)
+except Exception:
+    pass
+
 # ── Compression Gzip ───────────────────────────────────────────────────────────
 Compress(app)
 app.config["COMPRESS_MIN_SIZE"] = 500

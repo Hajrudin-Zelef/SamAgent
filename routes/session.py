@@ -1,7 +1,7 @@
 # SamAgent — Marexsoft Corporation
 # Créé par Kouassi Marius
 
-import os, json, uuid, re, socket, ipaddress, urllib.parse, time
+import os, json, uuid, re, urllib.parse, time
 from datetime import datetime
 import requests as req
 from flask import Blueprint, request, jsonify, session, Response
@@ -12,8 +12,9 @@ from core.crypto_utils import load_secrets
 session_bp = Blueprint("session", __name__)
 
 
-def _get_api_key(sid, provider_key):
-    sess = get_sess(sid)
+def _get_api_key(sid, provider_key, sess=None):
+    if sess is None:
+        sess = get_sess(sid)
     if not sess:
         return None
     pname = PROVIDERS[provider_key]["name"]
@@ -194,6 +195,7 @@ def _classify_query(messages):
 def _validate_local_url(url, engine):
     """Validate local_url is a private/local IP (SSRF protection).
     Returns (is_valid, resolved_url) where resolved_url uses the IP to prevent TOCTOU/DNS rebinding."""
+    import socket, ipaddress
     parsed = urllib.parse.urlparse(url)
     host = parsed.hostname or "localhost"
     if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
@@ -378,7 +380,7 @@ def api_stream():
                     yield "data: " + json.dumps({"error": f"Erreur connexion modèle local ({url}): {e}"}) + "\n\n"
             return
 
-        api_key = _get_api_key(sid, provider)
+        api_key = _get_api_key(sid, provider, sess)
         if not api_key:
             yield "data: " + json.dumps({"error": f"Clé API {PROVIDERS[provider]['name']} non configurée dans le coffre."}) + "\n\n"
             return
@@ -401,7 +403,6 @@ def api_stream():
         }
         # Auto-routing FreeLLM
         if provider == "freellm" and model == "auto":
-            from copy import deepcopy
             if _has_uploaded_content(messages):
                 model_list = FRELLM_VISION
                 tier = "vision"
@@ -426,7 +427,7 @@ def api_stream():
                 try:
                     api_msgs = _format_vision_messages(messages) if _needs_vision_format(messages) else messages
                     r = req.post(url, headers=headers,
-                        json={**deepcopy(payload), "model": candidate, "messages": api_msgs},
+                        json={**payload, "model": candidate, "messages": api_msgs},
                         stream=True, timeout=(5, 15))
                     r.raise_for_status()
                     chosen = candidate
@@ -482,7 +483,7 @@ def api_stream():
                     )
                     msgs2 = messages[:-1] + [{"role": "user", "content": injected}]
                     with req.post(url, headers=headers,
-                        json={**deepcopy(payload), "model": chosen, "messages": msgs2},
+                        json={**payload, "model": chosen, "messages": msgs2},
                         stream=True, timeout=90) as r2:
                         r2.raise_for_status()
                         for line in r2.iter_lines():
@@ -507,10 +508,9 @@ def api_stream():
 
         # ── Flash auto-routing (Groq + Google) ──────────
         if provider == "groq" and model == "auto":
-            from copy import deepcopy
             import random
-            groq_key = _get_api_key(sid, "groq")
-            google_key = _get_api_key(sid, "google")
+            groq_key = _get_api_key(sid, "groq", sess)
+            google_key = _get_api_key(sid, "google", sess)
 
             available = [(m, p) for (m, p) in FLASH_POOL
                          if (p == "groq" and groq_key) or (p == "google" and google_key)]
@@ -531,7 +531,7 @@ def api_stream():
                 fail_reason = None
                 try:
                     r = req.post(c_url, headers=c_headers,
-                        json={**deepcopy(payload), "model": candidate_model, "messages": messages},
+                        json={**payload, "model": candidate_model, "messages": messages},
                         stream=True, timeout=(5, 15))
                     r.raise_for_status()
                     chosen = candidate_model
@@ -593,7 +593,7 @@ def api_stream():
                     )
                     msgs2 = messages[:-1] + [{"role": "user", "content": injected}]
                     with req.post(url, headers=headers,
-                        json={**deepcopy(payload), "model": chosen, "messages": msgs2},
+                        json={**payload, "model": chosen, "messages": msgs2},
                         stream=True, timeout=90) as r2:
                         r2.raise_for_status()
                         for line in r2.iter_lines():
@@ -618,7 +618,6 @@ def api_stream():
 
         # ── OpenRouter Moyen auto-routing ──────────────
         if provider == "openrouter" and model == "auto":
-            from copy import deepcopy
             routing = sess.setdefault("openrouter_routing", {})
             last_model = routing.get("moyen_last")
             ml = OPENROUTER_MOYEN
@@ -632,7 +631,7 @@ def api_stream():
             for candidate in candidates:
                 try:
                     r = req.post(url, headers=headers,
-                        json={**deepcopy(payload), "model": candidate, "messages": messages},
+                        json={**payload, "model": candidate, "messages": messages},
                         stream=True, timeout=(5, 15))
                     r.raise_for_status()
                     chosen = candidate
@@ -684,7 +683,7 @@ def api_stream():
                     )
                     msgs2 = messages[:-1] + [{"role": "user", "content": injected}]
                     with req.post(url, headers=headers,
-                        json={**deepcopy(payload), "model": chosen, "messages": msgs2},
+                        json={**payload, "model": chosen, "messages": msgs2},
                         stream=True, timeout=90) as r2:
                         r2.raise_for_status()
                         for line in r2.iter_lines():
