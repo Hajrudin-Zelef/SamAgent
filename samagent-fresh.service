@@ -1,0 +1,11 @@
+[Unit]
+Description=SamAgent Fresh Knowledge Collector
+After=network.target
+
+[Service]
+Type=oneshot
+User=sam
+WorkingDirectory=/home/sam/SamAgent
+ExecStart=/usr/bin/python3 /home/sam/SamAgent/scripts/collect_fresh.py
+StandardOutput=journal
+StandardError=journal
