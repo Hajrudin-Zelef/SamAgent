@@ -10,7 +10,7 @@ from datetime import datetime
 import requests
 from dotenv import load_dotenv
 
-BASE = Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BASE = Path(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 load_dotenv(BASE / ".env")
 FRESH_DIR = BASE / ".sam" / "fresh"
 CLEAN_DIR = BASE / ".sam" / "fresh_clean"

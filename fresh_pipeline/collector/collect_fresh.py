@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 import requests
 
-BASE = Path(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BASE = Path(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 FRESH_DIR = BASE / ".sam" / "fresh"
 FRESH_DIR.mkdir(parents=True, exist_ok=True)
 MAX_AGE_DAYS = 7
@@ -273,7 +273,7 @@ def collect():
 
     # Nettoyage IA automatique après collecte
     try:
-        from clean_fresh import clean_all
+        from fresh_pipeline.cleaner.clean_fresh import clean_all
         clean_all()
     except Exception as e:
         print(f"  ⚠ Nettoyage IA ignoré: {e}")
