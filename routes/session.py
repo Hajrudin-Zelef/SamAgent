@@ -296,12 +296,27 @@ def api_stream():
         # 2. Date actuelle → injectée dans le system prompt
         from datetime import datetime as _dt
         now_str = _dt.now().strftime("%d/%m/%Y à %H:%M")
-        date_block = f"\n\n[Date actuelle : {now_str}. Tu es en 2026. Tes connaissances sont à jour jusqu'à mi-2026. Pour les questions d'actualité récente, appuie-toi sur les résultats de recherche web fournis.]"
+        date_block = f"\n\n[Date actuelle : {now_str}. Tu es en 2026. Tes connaissances sont à jour jusqu'à mi-2026. Pour les questions d'actualité récente, appuie-toi sur les connaissances fraîches fournies ou les résultats de recherche web.]"
         sys_idx_d = next((i for i, m in enumerate(messages) if m.get("role") == "system"), None)
         if sys_idx_d is not None:
             messages[sys_idx_d]["content"] += date_block
         elif messages:
             messages[0]["content"] += date_block
+
+        # 2.3 RAG Local — connaissances fraîches injectées automatiquement
+        fresh_knowledge = None
+        try:
+            from agent_ia.fresh import inject_fresh_knowledge
+            fresh_knowledge = inject_fresh_knowledge(messages)
+        except Exception:
+            fresh_knowledge = None
+        if fresh_knowledge:
+            user_idx = next((i for i in range(len(messages)-1, -1, -1) if messages[i].get("role") == "user"), None)
+            if user_idx is not None:
+                messages[user_idx]["content"] = (
+                    f"{fresh_knowledge}\n\n"
+                    f"[Question de l'utilisateur]\n{messages[user_idx]['content']}"
+                )
 
         # 2.5 Recherche web proactive (mode Fresh) → injectée AVANT l'appel LLM
         fresh_search_results = None
