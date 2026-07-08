@@ -509,7 +509,11 @@ def api_stream():
                             break
                         try:
                             chunk = json.loads(d)
-                            c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                            delta = chunk.get("choices", [{}])[0].get("delta", {})
+                            reasoning = delta.get("reasoning_content", "")
+                            if reasoning:
+                                yield "data: " + json.dumps({"type": "thinking", "content": reasoning}) + "\n\n"
+                            c = delta.get("content", "")
                             if c:
                                 full += c
                                 yield "data: " + json.dumps({"content": c}) + "\n\n"
@@ -550,7 +554,11 @@ def api_stream():
                                         break
                                     try:
                                         chunk = json.loads(d)
-                                        c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                                        delta2 = chunk.get("choices", [{}])[0].get("delta", {})
+                                        reasoning2 = delta2.get("reasoning_content", "")
+                                        if reasoning2:
+                                            yield "data: " + json.dumps({"type": "thinking", "content": reasoning2}) + "\n\n"
+                                        c = delta2.get("content", "")
                                         if c:
                                             yield "data: " + json.dumps({"content": c}) + "\n\n"
                                     except Exception:
@@ -621,7 +629,11 @@ def api_stream():
                             break
                         try:
                             chunk = json.loads(d)
-                            c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                            delta = chunk.get("choices", [{}])[0].get("delta", {})
+                            reasoning = delta.get("reasoning_content", "")
+                            if reasoning:
+                                yield "data: " + json.dumps({"type": "thinking", "content": reasoning}) + "\n\n"
+                            c = delta.get("content", "")
                             if c:
                                 full += c
                                 yield "data: " + json.dumps({"content": c}) + "\n\n"
@@ -660,7 +672,11 @@ def api_stream():
                                         break
                                     try:
                                         chunk = json.loads(d)
-                                        c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                                        delta2 = chunk.get("choices", [{}])[0].get("delta", {})
+                                        reasoning2 = delta2.get("reasoning_content", "")
+                                        if reasoning2:
+                                            yield "data: " + json.dumps({"type": "thinking", "content": reasoning2}) + "\n\n"
+                                        c = delta2.get("content", "")
                                         if c:
                                             yield "data: " + json.dumps({"content": c}) + "\n\n"
                                     except Exception:
@@ -710,7 +726,11 @@ def api_stream():
                             break
                         try:
                             chunk = json.loads(d)
-                            c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                            delta = chunk.get("choices", [{}])[0].get("delta", {})
+                            reasoning = delta.get("reasoning_content", "")
+                            if reasoning:
+                                yield "data: " + json.dumps({"type": "thinking", "content": reasoning}) + "\n\n"
+                            c = delta.get("content", "")
                             if c:
                                 full += c
                                 yield "data: " + json.dumps({"content": c}) + "\n\n"
@@ -749,7 +769,11 @@ def api_stream():
                                         break
                                     try:
                                         chunk = json.loads(d)
-                                        c = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                                        delta2 = chunk.get("choices", [{}])[0].get("delta", {})
+                                        reasoning2 = delta2.get("reasoning_content", "")
+                                        if reasoning2:
+                                            yield "data: " + json.dumps({"type": "thinking", "content": reasoning2}) + "\n\n"
+                                        c = delta2.get("content", "")
                                         if c:
                                             yield "data: " + json.dumps({"content": c}) + "\n\n"
                                     except Exception:
@@ -770,7 +794,8 @@ def api_stream():
 
 
         def _stream_api(msgs):
-            full = ""
+            """Stream API call — yields (type, content) tuples en temps réel.
+            type: 'thinking' (raisonnement DeepThink) ou 'content' (réponse normale)."""
             try:
                 with req.post(url, headers=headers, json={**payload, "messages": msgs}, stream=True, timeout=(10, 60)) as r:
                     r.raise_for_status()
@@ -783,21 +808,45 @@ def api_stream():
                                     break
                                 try:
                                     chunk = json.loads(d)
-                                    c2 = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "")
+                                    delta = chunk.get("choices", [{}])[0].get("delta", {})
+                                    # DeepThink: raisonnement du modèle (gris)
+                                    reasoning = delta.get("reasoning_content", "")
+                                    if reasoning:
+                                        yield ("thinking", reasoning)
+                                    # Réponse normale
+                                    c2 = delta.get("content", "")
                                     if c2:
-                                        full += c2
+                                        yield ("content", c2)
                                 except Exception:
                                     pass
             except req.exceptions.HTTPError as e:
                 code = e.response.status_code
                 try:   msg = e.response.json().get("error", {}).get("message", str(e))
                 except: msg = str(e)
-                return None, f"HTTP {code} — {msg}"
+                yield ("error", f"HTTP {code} — {msg}")
             except Exception as e:
-                return None, str(e)
-            return full, None
+                yield ("error", str(e))
 
-        first_response, err = _stream_api(messages)
+        # Stream real-time: thinking puis réponse
+        full, think_full = "", ""
+        stream_error = None
+        for ev_type, ev_content in _stream_api(messages):
+            if ev_type == "error":
+                stream_error = ev_content
+                break
+            elif ev_type == "thinking":
+                think_full += ev_content
+                yield "data: " + json.dumps({"type": "thinking", "content": ev_content}) + "\n\n"
+            elif ev_type == "content":
+                full += ev_content
+                yield "data: " + json.dumps({"content": ev_content}) + "\n\n"
+
+        if stream_error:
+            yield "data: " + json.dumps({"error": stream_error}) + "\n\n"
+            return
+
+        first_response = full
+        err = None
         if err:
             yield "data: " + json.dumps({"error": err}) + "\n\n"
             return
