@@ -280,15 +280,7 @@ function renderAcMsgs(msgs) {
   el.innerHTML = '';
   for (const m of msgs) {
     if (m.role === 'system') continue;
-    const d = document.createElement('div');
-    d.className = 'ac-msg ' + m.role;
-    if (m.role === 'ai') {
-      d.innerHTML = '<div class="md-body">' + marked.parse(m.content || '') + '</div>';
-      enhanceCode(d);
-    } else {
-      d.textContent = m.content || '';
-    }
-    el.appendChild(d);
+    addAcMsg(m.role, m.content || '');
   }
   el.scrollTop = el.scrollHeight;
 }
