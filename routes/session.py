@@ -303,13 +303,21 @@ def api_stream():
         elif messages:
             messages[0]["content"] += date_block
 
-        # 2.3 RAG Local — connaissances fraîches injectées automatiquement
+        # 2.3 RAG Local — injecté seulement sur demande explicite de l'utilisateur
+        # (le doute post-réponse est déjà géré par le mécanisme NO_KNOW → web_search,
+        #  qui inclut le RAG local en premier niveau de sa cascade)
+        FRESH_KEYWORDS = ("actualité", "actualités", "récent", "récente", "dernière",
+                           "dernières", "aujourd'hui", "ce mois", "cette semaine",
+                           "en ce moment", "nouveauté", "2026")
         fresh_knowledge = None
-        try:
-            from agent_ia.fresh import inject_fresh_knowledge
-            fresh_knowledge = inject_fresh_knowledge(messages)
-        except Exception:
-            fresh_knowledge = None
+        last_user_msg = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
+        wants_fresh = any(k in str(last_user_msg).lower() for k in FRESH_KEYWORDS)
+        if wants_fresh:
+            try:
+                from agent_ia.fresh import inject_fresh_knowledge
+                fresh_knowledge = inject_fresh_knowledge(messages)
+            except Exception:
+                fresh_knowledge = None
         if fresh_knowledge:
             user_idx = next((i for i in range(len(messages)-1, -1, -1) if messages[i].get("role") == "user"), None)
             if user_idx is not None:
