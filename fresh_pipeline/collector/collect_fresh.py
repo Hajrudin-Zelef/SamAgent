@@ -87,6 +87,24 @@ RSS_FEEDS = {
         ("Opera News Tech", "https://www.operanews.com/tech/feed",  "C"),
         ("Guardian Tech",   "https://www.theguardian.com/technology/rss", "C"),
     ],
+    "finance": [
+        ("Reuters Business", "https://www.reuters.com/business/rss", "B"),
+        ("Bloomberg Tech",   "https://feeds.bloomberg.com/technology/news.rss", "B"),
+        ("WSJ Tech",         "https://feeds.a.dj.com/rss/RSSWSJD.xml", "C"),
+        ("Les Echos Tech",   "https://www.lesechos.fr/tech-medias/rss.php", "C"),
+    ],
+    "science": [
+        ("Nature",           "https://www.nature.com/nature.rss", "A"),
+        ("Science.org",      "https://www.science.org/rss/news_current.xml", "A"),
+        ("NewScientist",     "https://www.newscientist.com/feed/", "B"),
+        ("Futura Sciences",  "https://www.futura-sciences.com/rss/actualites.xml", "C"),
+    ],
+    "geopolitique": [
+        ("Le Monde International", "https://www.lemonde.fr/international/rss_full.xml", "B"),
+        ("Foreign Affairs",  "https://www.foreignaffairs.com/feed", "A"),
+        ("CFR",              "https://www.cfr.org/feed", "B"),
+        ("France24 Monde",   "https://www.france24.com/fr/monde/rss", "C"),
+    ],
     "sport": [
         ("BasketUSA",       "https://www.basketusa.com/feed/",       "C"),
         ("ESPN NBA",        "https://www.espn.com/espn/rss/nba/news","C"),
@@ -133,6 +151,32 @@ RELEVANCE_KEYWORDS = {
         "firewall": 2, "vpn": 2, "zero trust": 3, "siem": 2, "soc": 2,
         "pentest": 2, "red team": 3, "bug bounty": 2, "responsible disclosure": 2,
         "rgpd": 2, "gdpr": 2, "compliance": 1, "iso 27001": 2,
+    },
+    "finance": {
+        "bourse": 3, "marché": 3, "action": 3, "crypto": 3, "bitcoin": 3,
+        "etf": 3, "fed": 3, "bce": 3, "inflation": 3, "taux": 3,
+        "récession": 3, "croissance": 3, "pib": 2, "investissement": 2,
+        "banque": 2, "fintech": 2, "wall street": 3, "nasdaq": 2,
+        "sp500": 2, "dollar": 2, "euro": 2, "matière première": 2,
+        "pétrole": 2, "or": 2, "énergie": 2, "startup": 2, "levée de fonds": 3,
+        "introduction bourse": 3, "ipo": 3, "fusion": 2, "acquisition": 2,
+    },
+    "science": {
+        "découverte": 3, "recherche": 3, "étude": 3, "publication": 3,
+        "biologie": 2, "génétique": 3, "crispr": 3, "adn": 2, "arn": 2,
+        "physique": 2, "quantique": 3, "astronomie": 2, "espace": 2, "nasa": 3,
+        "climate": 3, "climat": 3, "réchauffement": 3, "biodiversité": 2,
+        "médecine": 2, "vaccin": 3, "cancer": 3, "neuroscience": 3,
+        "chimie": 2, "matériaux": 2, "énergie": 2, "fusion nucléaire": 3,
+    },
+    "geopolitique": {
+        "guerre": 3, "conflit": 3, "diplomatie": 3, "sommet": 3,
+        "otan": 3, "onu": 3, "union européenne": 3, "bresil": 2, "chine": 3,
+        "russie": 3, "ukraine": 3, "taiwan": 3, "corée": 2, "iran": 3,
+        "israël": 3, "palestine": 3, "élection": 3, "président": 3,
+        "sanction": 3, "embargo": 3, "traité": 2, "accord": 2, "alliance": 2,
+        "g20": 2, "g7": 2, "brics": 2, "défense": 2, "armée": 2,
+        "cyber attaque": 3, "espionnage": 3, "renseignement": 2,
     },
 }
 # QUALITY_THRESHOLD défini plus bas (après _quality_score)

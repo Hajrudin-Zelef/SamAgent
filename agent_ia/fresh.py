@@ -21,9 +21,8 @@ _articles_cache = {}
 _articles_ts = 0.0
 _ARTICLES_TTL = 300
 
-# ── Index TF-IDF (recalculé quand le cache expire) ─────────
-_tfidf_index = {}   # {term: idf}
-_doc_vectors = []   # [(article, {term: tfidf})]
+# ── Index BM25 (recalculé quand le cache expire) ───────────
+_bm25_docs = []      # [(article, {term: bm25_weight}, doc_length)]
 _index_ready = False
 
 
@@ -71,35 +70,55 @@ def _build_index():
         _index_ready = True
         return
 
+    # BM25: k1=1.5 (saturation), b=0.75 (length normalization)
+    k1, b = 1.5, 0.75
+
     # 1. Tokeniser chaque document
     docs = []
+    doc_lengths = []
     for art in all_articles:
         title = art.get("title", "")
         summary = art.get("summary", art.get("desc", ""))
-        text = f"{title} {summary}"
-        docs.append(_tokenize(text))
+        tokens = _tokenize(f"{title} {summary}")
+        docs.append(tokens)
+        doc_lengths.append(len(tokens))
+
+    N = len(docs)
+    avgdl = sum(doc_lengths) / N if N > 0 else 1
 
     # 2. Calculer IDF
-    N = len(docs)
-    df = {}  # document frequency
+    df = {}
     for tokens in docs:
         for term in set(tokens):
             df[term] = df.get(term, 0) + 1
+    idf = {term: math.log((N - df[term] + 0.5) / (df[term] + 0.5) + 1) for term in df}
 
-    _tfidf_index = {term: math.log((N + 1) / (df[term] + 1)) + 1 for term in df}
-
-    # 3. Calculer vecteurs TF-IDF
-    _doc_vectors = []
+    # 3. Calculer vecteurs TF pour BM25
+    _bm25_docs = []
     for i, tokens in enumerate(docs):
         tf = {}
         for t in tokens:
             tf[t] = tf.get(t, 0) + 1
-        # Normaliser TF
-        max_tf = max(tf.values()) if tf else 1
-        vec = {t: (tf[t] / max_tf) * _tfidf_index.get(t, 0) for t in tf}
-        _doc_vectors.append((all_articles[i], vec))
+        dl = doc_lengths[i]
+        vec = {}
+        for t, freq in tf.items():
+            idf_val = idf.get(t, 0)
+            # BM25 term weight
+            numerator = freq * (k1 + 1)
+            denominator = freq + k1 * (1 - b + b * dl / avgdl)
+            vec[t] = idf_val * numerator / denominator
+        _bm25_docs.append((all_articles[i], vec, dl))
 
     _index_ready = True
+
+
+def _bm25_score(query_tokens: list, doc_vec: dict) -> float:
+    """Score BM25 entre une requête et un document."""
+    score = 0.0
+    for t in query_tokens:
+        if t in doc_vec:
+            score += doc_vec[t]
+    return score
 
 
 def _cosine_similarity(vec1: dict, vec2: dict) -> float:
@@ -135,26 +154,18 @@ def search(query: str, max_results: int = 8) -> str:
     if not articles:
         return ""
 
-    # Tokeniser la requête
-    query_tokens = _tokenize(query)
+    # Tokeniser la requête (garder termes uniques pour BM25)
+    query_tokens = list(set(_tokenize(query)))
     if not query_tokens:
         return ""
 
-    # TF vector pour la requête
-    q_tf = {}
-    for t in query_tokens:
-        q_tf[t] = q_tf.get(t, 0) + 1
-    max_tf = max(q_tf.values()) if q_tf else 1
-    query_vec = {t: (q_tf[t] / max_tf) * _tfidf_index.get(t, 0) for t in q_tf}
-
-    # Cosine similarity avec chaque document
+    # BM25 score pour chaque document
     scored = []
-    for art, doc_vec in _doc_vectors:
-        sim = _cosine_similarity(query_vec, doc_vec)
-        if sim > 0.01:  # Seuil minimal
-            # Boost du score DeepSeek si disponible
+    for art, doc_vec, doc_len in _bm25_docs:
+        score = _bm25_score(query_tokens, doc_vec)
+        if score > 0.01:
             boost = art.get("score", 5) / 10.0
-            final_score = sim * 0.7 + boost * 0.3
+            final_score = score * 0.7 + boost * 0.3
             scored.append((final_score, art))
 
     scored.sort(key=lambda x: x[0], reverse=True)
