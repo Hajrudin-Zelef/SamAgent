@@ -50,17 +50,20 @@ function deleteConv(id, e) {
   renderConvList(); renderChat();
 }
 function toggleConvMenu(id, btn) {
-  const drop = document.getElementById("conv-menu-" + id);
+  let drop = document.getElementById("conv-menu-" + id);
   if (!drop) return;
   const isOpen = drop.classList.contains('open');
   document.querySelectorAll('.conv-menu-dropdown.open').forEach(d => d.classList.remove('open'));
   if (!isOpen) {
+    // Déplacer dans body pour éviter le clipping par overflow
+    if (drop.parentElement !== document.body) {
+      document.body.appendChild(drop);
+    }
     drop.classList.add('open');
-    // Position fixed pour éviter le clipping par overflow du parent
     const r = btn.getBoundingClientRect();
     drop.style.position = 'fixed';
     drop.style.right = (window.innerWidth - r.right) + 'px';
-    drop.style.bottom = (window.innerHeight - r.top) + 'px';
+    drop.style.bottom = (window.innerHeight - r.top + 4) + 'px';
     drop.style.top = 'auto';
     drop.style.left = 'auto';
   }
