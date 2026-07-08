@@ -273,12 +273,13 @@ function renderAcList() {
     const c = _acConvs[id];
     const d = document.createElement('div');
     d.className = 'ac-item' + (id === _acActive ? ' active' : '');
-    d.innerHTML = '<span class="title">' + escHtml(c.title || 'Code') + '</span>'
+    d.innerHTML = '<span class="title">' + (c.favorited ? '⭐ ' : '') + escHtml(c.title || 'Code') + '</span>'
       + '<div class="ac-item-menu">'
       + '<button class="ac-item-dots" onclick="event.stopPropagation();toggleAcItemMenu(event,\'' + id + '\')">'
       + '<svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>'
       + '</button>'
       + '<div class="ac-item-dropdown" id="ac-menu-' + id + '">'
+      + '<button onclick="event.stopPropagation();toggleAcFav(\'' + id + '\')">' + (c.favorited ? '⭐ Retirer favoris' : '☆ Favoris') + '</button>'
       + '<button onclick="event.stopPropagation();renameAcConv(\'' + id + '\')">✎ Renommer</button>'
       + '<button class="danger" onclick="event.stopPropagation();delAcConv(\'' + id + '\')">✕ Supprimer</button>'
       + '</div></div>';
@@ -303,6 +304,10 @@ function toggleAcItemMenu(e, id) {
   drop.style.top = 'auto';
   drop.style.left = 'auto';
   drop.classList.toggle('open');
+}
+function toggleAcFav(id) {
+  const c = _acConvs[id];
+  if (c) { c.favorited = !c.favorited; renderAcList(); persistAcConvs(); }
 }
 function renameAcConv(id) {
   const c = _acConvs[id];
