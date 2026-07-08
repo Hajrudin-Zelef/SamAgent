@@ -269,7 +269,9 @@ function renderAcList() {
   el.innerHTML = '';
   const ids = Object.keys(_acConvs).sort((a,b) => (_acConvs[b].ts||0) - (_acConvs[a].ts||0));
   if (!ids.length) { el.innerHTML = '<div style="padding:16px;text-align:center;font-size:11px;color:#4b5563">Aucune conversation</div>'; return; }
-  for (const id of ids) {
+  const favs = ids.filter(id => _acConvs[id].favorited);
+  const others = ids.filter(id => !_acConvs[id].favorited);
+  const renderItem = (id) => {
     const c = _acConvs[id];
     const d = document.createElement('div');
     d.className = 'ac-item' + (id === _acActive ? ' active' : '');
@@ -285,6 +287,20 @@ function renderAcList() {
       + '</div></div>';
     d.onclick = () => switchAcConv(id);
     el.appendChild(d);
+  };
+  if (favs.length) {
+    const lbl = document.createElement('div');
+    lbl.style.cssText = 'padding:8px 10px 4px;font-size:10px;font-weight:600;color:var(--ac-text3);text-transform:uppercase;letter-spacing:.06em';
+    lbl.textContent = '⭐ Favoris';
+    el.appendChild(lbl);
+    favs.forEach(renderItem);
+  }
+  if (others.length) {
+    const lbl = document.createElement('div');
+    lbl.style.cssText = 'padding:8px 10px 4px;font-size:10px;font-weight:600;color:var(--ac-text3);text-transform:uppercase;letter-spacing:.06em';
+    lbl.textContent = 'Récent';
+    el.appendChild(lbl);
+    others.forEach(renderItem);
   }
 }
 
