@@ -5,6 +5,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Agent Code — SamAgent</title>
+<link rel="stylesheet" href="/static/css/vendor/github-dark.min.css" id="hljs-theme">
 <style>
 :root{--ac-bg:#0d0d0e;--ac-surface:#161618;--ac-surface2:#1c1c1f;--ac-surface3:#141416;--ac-border:#28282d;--ac-border2:#232326;--ac-text:#e2e2e5;--ac-text2:#9ca3af;--ac-text3:#6b7280;--ac-accent:#fff;--ac-accent-text:#0d0d0e;--ac-sidebar:#0a0a0b}
 .light{--ac-bg:#eef0f4;--ac-surface:#fff;--ac-surface2:#f0f1f5;--ac-surface3:#f0f1f5;--ac-border:rgba(0,0,0,.08);--ac-border2:rgba(0,0,0,.1);--ac-text:#1a1a2e;--ac-text2:#6b7280;--ac-text3:#9ca3af;--ac-accent:#1a1a2e;--ac-accent-text:#fff;--ac-sidebar:#f8f9fb}
@@ -46,7 +47,13 @@ body{background:var(--ac-bg);color:var(--ac-text);font-family:'Geist','system-ui
 .ac-msg{padding:10px 14px;border-radius:12px;font-size:13.5px;line-height:1.6;max-width:85%;animation:fadeUp .2s ease both}
 .ac-msg.user{background:var(--ac-surface2);color:var(--ac-text);align-self:flex-end;border:1px solid var(--ac-border)}
 .ac-msg.ai{background:transparent;color:var(--ac-text);align-self:flex-start;width:100%;padding:4px 2px}
-.ac-msg pre{background:var(--ac-surface3);border:1px solid var(--ac-border2);border-radius:8px;padding:12px;overflow-x:auto;margin:8px 0;font-size:12.5px}
+.ac-msg pre{background:var(--ac-surface3);border:1px solid var(--ac-border2);border-radius:8px;padding:0;overflow:hidden;margin:8px 0;font-size:12.5px}
+.ac-msg pre code{display:block;padding:12px;overflow-x:auto}
+.ac-code-header{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--ac-surface2);border-bottom:1px solid var(--ac-border2);font-size:11px;color:var(--ac-text3);text-transform:lowercase}
+.ac-code-actions{display:flex;gap:4px}
+.ac-code-btn{background:transparent;border:none;color:var(--ac-text3);cursor:pointer;padding:3px;border-radius:4px;display:flex;align-items:center;transition:.12s}
+.ac-code-btn:hover{background:var(--ac-surface3);color:var(--ac-text)}
+.ac-code-btn svg{width:13px;height:13px}
 .ac-msg code{background:rgba(79,142,247,.1);color:#7bb3ff;padding:1px 5px;border-radius:3px;font-size:12px}
 .ac-msg pre code{background:transparent;color:inherit;padding:0}
 .ac-msg p{margin:4px 0}
@@ -82,11 +89,11 @@ body{background:var(--ac-bg);color:var(--ac-text);font-family:'Geist','system-ui
 .ac-switch input:checked+.ac-switch-slider::after{background:var(--ac-accent);transform:translateX(16px)}
 
 .ac-thinking{display:flex;align-items:center;gap:8px;padding:6px 10px;color:var(--ac-text3);font-size:12px;animation:fadeUp .2s ease both}
-.ac-think-box{background:var(--ac-surface3);border:1px solid var(--ac-border2);border-radius:10px;margin-bottom:2px;font-size:12px;color:#8b9099;overflow:hidden;max-width:85%}
-.ac-think-head{display:flex;align-items:center;gap:6px;padding:8px 12px;cursor:pointer;user-select:none;color:#7c8189}
+.ac-think-box{background:var(--ac-surface3);border:1px solid var(--ac-border2);border-left:3px solid #6b7280;border-radius:10px;margin-bottom:8px;font-size:12px;color:#8b9099;overflow:hidden;max-width:85%;opacity:.85}
+.ac-think-head{display:flex;align-items:center;gap:6px;padding:8px 12px;cursor:pointer;user-select:none;color:#7c8189;font-weight:600;text-transform:uppercase;letter-spacing:.04em;font-size:10.5px}
 .ac-think-head svg{width:12px;height:12px;transition:transform .15s}
 .ac-think-head.open svg{transform:rotate(90deg)}
-.ac-think-body{display:none;padding:0 12px 12px;white-space:pre-wrap;line-height:1.55;color:var(--ac-text3);border-top:1px solid #232326;max-height:260px;overflow-y:auto;font-size:12px}
+.ac-think-body{display:none;padding:0 12px 12px;white-space:pre-wrap;line-height:1.55;color:#8b9099;font-style:italic;border-top:1px solid #232326;max-height:260px;overflow-y:auto;font-size:12px}
 .ac-think-body.open{display:block;padding-top:10px}
 .ac-thinking .dot{width:6px;height:6px;border-radius:50%;background:var(--ac-accent);animation:pulse 1.4s ease-in-out infinite}
 
@@ -277,13 +284,43 @@ function renderAcMsgs(msgs) {
     d.className = 'ac-msg ' + m.role;
     if (m.role === 'ai') {
       d.innerHTML = '<div class="md-body">' + marked.parse(m.content || '') + '</div>';
-      d.querySelectorAll('pre code').forEach(b => hljs && hljs.highlightElement(b));
+      enhanceCode(d);
     } else {
       d.textContent = m.content || '';
     }
     el.appendChild(d);
   }
   el.scrollTop = el.scrollHeight;
+}
+
+function enhanceCode(container) {
+  container.querySelectorAll('pre code').forEach(code => {
+    hljs && hljs.highlightElement(code);
+    const pre = code.parentElement;
+    if (pre.querySelector('.ac-code-header')) return;
+    const cls = code.className || '';
+    const m = cls.match(/language-([\w+-]+)/);
+    const lang = m ? m[1] : 'text';
+    const ext = ({javascript:'js',jsx:'jsx',typescript:'ts',tsx:'tsx',python:'py',bash:'sh',shell:'sh',json:'json',html:'html',css:'css',java:'java',c:'c',cpp:'cpp',go:'go',rust:'rs',sql:'sql'})[lang] || 'txt';
+    const header = document.createElement('div');
+    header.className = 'ac-code-header';
+    header.innerHTML = '<span class="ac-code-lang">' + lang + '</span><span class="ac-code-actions">'
+      + '<button class="ac-code-btn" data-act="copy" title="Copier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>'
+      + '<button class="ac-code-btn" data-act="dl" title="Télécharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>'
+      + '</span>';
+    pre.insertBefore(header, code);
+    header.querySelector('[data-act="copy"]').onclick = () => {
+      navigator.clipboard.writeText(code.textContent);
+    };
+    header.querySelector('[data-act="dl"]').onclick = () => {
+      const blob = new Blob([code.textContent], {type: 'text/plain'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'snippet.' + ext;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+  });
 }
 
 function addAcMsg(role, content) {
@@ -293,7 +330,7 @@ function addAcMsg(role, content) {
   d.className = 'ac-msg ' + role;
   if (role === 'ai') {
     d.innerHTML = '<div class="md-body">' + marked.parse(content) + '</div>';
-    d.querySelectorAll('pre code').forEach(b => hljs && hljs.highlightElement(b));
+    enhanceCode(d);
   } else {
     d.textContent = content;
   }
@@ -309,10 +346,12 @@ function renderAcThink(text) {
     box = document.createElement('div');
     box.className = 'ac-think-box';
     box.id = 'ac-think';
-    box.innerHTML = '<div class="ac-think-head" onclick="this.classList.toggle(\'open\');this.nextElementSibling.classList.toggle(\'open\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg> Réflexion</div><div class="ac-think-body"></div>';
+    box.innerHTML = '<div class="ac-think-head open" onclick="this.classList.toggle(\'open\');this.nextElementSibling.classList.toggle(\'open\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg> Réflexion</div><div class="ac-think-body open"></div>';
     el.appendChild(box);
   }
   box.querySelector('.ac-think-body').textContent = text;
+  const body = box.querySelector('.ac-think-body');
+  body.scrollTop = body.scrollHeight;
   document.getElementById('ac-msgs').scrollTop = document.getElementById('ac-msgs').scrollHeight;
 }
 
@@ -442,6 +481,13 @@ async function acSend() {
         try { const obj = JSON.parse(d);
           if (obj.type === 'thinking' && obj.content) { thinkBuf += obj.content; renderAcThink(thinkBuf); }
           else if (obj.content) {
+            if (thinkBuf) {
+              const tb = document.getElementById('ac-think');
+              if (tb) {
+                tb.querySelector('.ac-think-head')?.classList.remove('open');
+                tb.querySelector('.ac-think-body')?.classList.remove('open');
+              }
+            }
             full += obj.content;
             if (!liveEl) {
               hideAcEmpty();
@@ -454,7 +500,7 @@ async function acSend() {
             const md = liveEl.querySelector('.md-body');
             if (md) {
               md.innerHTML = marked.parse(full + '<span class="cursor-blink"> </span>');
-              liveEl.querySelectorAll('pre code').forEach(b => hljs && hljs.highlightElement(b));
+              enhanceCode(liveEl);
             }
             liveEl.scrollIntoView({behavior: 'auto', block: 'end'});
           }
@@ -466,7 +512,7 @@ async function acSend() {
     if (full) {
       if (liveEl) {
         const md = liveEl.querySelector('.md-body');
-        if (md) { md.innerHTML = marked.parse(full); liveEl.scrollIntoView({behavior: 'smooth', block: 'end'}); }
+        if (md) { md.innerHTML = marked.parse(full); enhanceCode(liveEl); liveEl.scrollIntoView({behavior: 'smooth', block: 'end'}); }
       } else { addAcMsg('ai', full); }
       conv.messages.push({role: 'assistant', content: full});
       // RAM persist: keep last 40 messages
