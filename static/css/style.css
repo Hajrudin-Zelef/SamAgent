@@ -446,7 +446,7 @@ input[type="password"]::-ms-clear { display: none; }
 .conv-menu-btn svg { width: 14px; height: 14px; }
 .conv-menu-dropdown {
   display: none; position: absolute; z-index: 9999;
-  right: 0; top: 100%;
+  right: 0; bottom: 100%;
   min-width: 170px; padding: 4px;
   background: var(--surface2);
   border: 1px solid rgba(255,255,255,0.12);
