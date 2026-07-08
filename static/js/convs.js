@@ -53,21 +53,15 @@ function toggleConvMenu(id, btn) {
   const drop = document.getElementById("conv-menu-" + id);
   if (!drop) return;
   const isOpen = drop.classList.contains('open');
-  // Fermer tous les menus
   document.querySelectorAll('.conv-menu-dropdown.open').forEach(d => d.classList.remove('open'));
   if (!isOpen) {
     drop.classList.add('open');
-    const rect = btn.getBoundingClientRect();
-    drop.style.position = 'fixed';
-    drop.style.left = Math.min(rect.left + rect.width - 160, window.innerWidth - 170) + 'px';
-    const spaceBelow = window.innerHeight - rect.bottom;
-    if (spaceBelow > 200) {
-      drop.style.top = rect.bottom + 'px';
-      drop.style.bottom = 'auto';
-    } else {
-      drop.style.top = 'auto';
-      drop.style.bottom = (window.innerHeight - rect.top) + 'px';
-    }
+    // Position relative au conteneur parent (conv-menu-wrap)
+    drop.style.position = 'absolute';
+    drop.style.right = '0';
+    drop.style.top = '100%';
+    drop.style.left = 'auto';
+    drop.style.bottom = 'auto';
   }
 }
 function closeAllConvMenus() {
