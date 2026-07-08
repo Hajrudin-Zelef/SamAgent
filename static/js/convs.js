@@ -56,10 +56,11 @@ function toggleConvMenu(id, btn) {
   document.querySelectorAll('.conv-menu-dropdown.open').forEach(d => d.classList.remove('open'));
   if (!isOpen) {
     drop.classList.add('open');
-    // Position relative au conteneur parent (conv-menu-wrap) — vers le haut
-    drop.style.position = 'absolute';
-    drop.style.right = '0';
-    drop.style.bottom = '100%';
+    // Position fixed pour éviter le clipping par overflow du parent
+    const r = btn.getBoundingClientRect();
+    drop.style.position = 'fixed';
+    drop.style.right = (window.innerWidth - r.right) + 'px';
+    drop.style.bottom = (window.innerHeight - r.top) + 'px';
     drop.style.top = 'auto';
     drop.style.left = 'auto';
   }
