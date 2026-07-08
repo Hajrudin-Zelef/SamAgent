@@ -112,6 +112,7 @@ def agent_code_convs():
         raw = json.dumps(payload)
         if len(raw) < 512 * 1024 * 1024:
             _db.setex(_key, 86400 * 30, raw)
+            return jsonify({"ok": True})
         else:
             return jsonify({"ok": False, "error": "Payload trop volumineuse"})
 

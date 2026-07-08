@@ -268,6 +268,7 @@ def api_stream():
     conv_memory = (data.get("conv_memory") or "")[:5000]
 
     def generate():
+        nonlocal local_url
         import logging
         _log = logging.getLogger("samagent.stream")
         deadline = time.time() + 600  # 10 min max
