@@ -322,8 +322,8 @@ function toggleAcItemMenu(e, id) {
   const r = btn.getBoundingClientRect();
   drop.style.position = 'fixed';
   drop.style.right = (window.innerWidth - r.right) + 'px';
-  drop.style.bottom = (window.innerHeight - r.top + 4) + 'px';
-  drop.style.top = 'auto';
+  drop.style.top = r.bottom + 'px';
+  drop.style.bottom = 'auto';
   drop.style.left = 'auto';
   drop.classList.toggle('open');
 }
