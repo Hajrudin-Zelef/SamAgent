@@ -280,7 +280,7 @@ function renderAcList() {
       + '<button class="ac-item-dots" onclick="event.stopPropagation();toggleAcItemMenu(event,\'' + id + '\')">'
       + '<svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>'
       + '</button>'
-      + '<div class="ac-item-dropdown" id="ac-menu-' + id + '">'
+      + '<div class="ac-item-dropdown" data-conv-id="' + id + '">'
       + '<button onclick="event.stopPropagation();toggleAcFav(\'' + id + '\')">' + (c.favorited ? '⭐ Retirer favoris' : '☆ Favoris') + '</button>'
       + '<button onclick="event.stopPropagation();renameAcConv(\'' + id + '\')">✎ Renommer</button>'
       + '<button class="danger" onclick="event.stopPropagation();delAcConv(\'' + id + '\')">✕ Supprimer</button>'
@@ -305,10 +305,16 @@ function renderAcList() {
 }
 
 function toggleAcItemMenu(e, id) {
-  document.querySelectorAll('.ac-item-dropdown.open').forEach(d => d.classList.remove('open'));
-  const drop = document.getElementById('ac-menu-' + id);
+  // Fermer tous les menus ouverts
+  document.querySelectorAll('.ac-item-dropdown.open').forEach(d => {
+    d.classList.remove('open');
+    // Nettoyer les dropdowns orphelins dans body
+    if (d.parentElement === document.body && d.dataset.convId !== id) d.remove();
+  });
+  // Trouver le dropdown (peut être dans le DOM ou déjà dans body)
+  let drop = document.querySelector('.ac-item-dropdown[data-conv-id="' + id + '"]');
   if (!drop) return;
-  // Déplacer dans body pour éviter le clipping
+  // Déplacer dans body au premier clic
   if (drop.parentElement !== document.body) {
     document.body.appendChild(drop);
   }
@@ -331,8 +337,12 @@ function renameAcConv(id) {
   if (name && name.trim()) { c.title = name.trim(); renderAcList(); persistAcConvs(); }
 }
 document.addEventListener('click', e => {
-  if (!e.target.closest('.ac-item-dots') && !e.target.closest('.ac-item-dropdown'))
-    document.querySelectorAll('.ac-item-dropdown.open').forEach(d => d.classList.remove('open'));
+  if (!e.target.closest('.ac-item-dots') && !e.target.closest('.ac-item-dropdown')) {
+    document.querySelectorAll('.ac-item-dropdown.open').forEach(d => {
+      d.classList.remove('open');
+      if (d.parentElement === document.body) d.remove();
+    });
+  }
 });
 
 function switchAcConv(id) {
