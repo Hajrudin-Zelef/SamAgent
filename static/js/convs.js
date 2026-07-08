@@ -50,21 +50,17 @@ function deleteConv(id, e) {
   renderConvList(); renderChat();
 }
 function toggleConvMenu(id, btn) {
-  // Close all other menus first
-  document.querySelectorAll('.conv-menu-dropdown.open').forEach(d => {
-    if (d.dataset.convId !== id) d.classList.remove('open');
-  });
   const drop = document.getElementById("conv-menu-" + id);
   if (!drop) return;
   const isOpen = drop.classList.contains('open');
-  closeAllConvMenus();
+  // Fermer tous les menus
+  document.querySelectorAll('.conv-menu-dropdown.open').forEach(d => d.classList.remove('open'));
   if (!isOpen) {
     drop.classList.add('open');
-    // Position the dropdown above or below
     const rect = btn.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
     drop.style.position = 'fixed';
     drop.style.left = Math.min(rect.left + rect.width - 160, window.innerWidth - 170) + 'px';
+    const spaceBelow = window.innerHeight - rect.bottom;
     if (spaceBelow > 200) {
       drop.style.top = rect.bottom + 'px';
       drop.style.bottom = 'auto';
@@ -77,7 +73,7 @@ function toggleConvMenu(id, btn) {
 function closeAllConvMenus() {
   document.querySelectorAll('.conv-menu-dropdown.open').forEach(d => d.classList.remove('open'));
 }
-document.addEventListener('pointerdown', e => {
+document.addEventListener('click', e => {
   if (!e.target.closest('.conv-menu-btn') && !e.target.closest('.conv-menu-dropdown'))
     closeAllConvMenus();
 });
@@ -115,7 +111,7 @@ function renderConvItem(el, id, conv) {
   div.innerHTML = `<span class="conv-dot${conv.favorited?' fav':''}"></span>
     <span class="conv-title">${escHtml(conv.title)}</span>
     <div class="conv-menu-wrap">
-      <button class="conv-menu-btn" onclick="event.stopPropagation();toggleConvMenu('${id}',this)">
+      <button class="conv-menu-btn" onpointerdown="event.stopPropagation();toggleConvMenu('${id}',this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
           <circle cx="12" cy="5" r="1.5"/>
           <circle cx="12" cy="12" r="1.5"/>
