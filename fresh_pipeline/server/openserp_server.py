@@ -20,6 +20,7 @@ def start_mcp():
     """Lance le processus MCP OpenSERP via npx."""
     global MCP_PROCESS
     try:
+        env = {**os.environ, "OPENSERP_BASE_URL": "http://localhost:7600"}
         MCP_PROCESS = subprocess.Popen(
             ["npx", "-y", "@openserp/mcp"],
             stdin=subprocess.PIPE,
@@ -27,6 +28,7 @@ def start_mcp():
             stderr=subprocess.PIPE,
             text=True,
             bufsize=1,
+            env=env,
         )
         # Init MCP
         init_req = {
@@ -62,19 +64,24 @@ def send_mcp(msg):
 
 
 def reader_thread():
-    """Lit les réponses du processus MCP en continu."""
-    while MCP_PROCESS and MCP_PROCESS.poll() is None:
+    """Lit les réponses du processus MCP en continu (attend le démarrage)."""
+    while True:
+        if MCP_PROCESS is None or MCP_PROCESS.poll() is not None:
+            time.sleep(0.2)
+            continue
         try:
             line = MCP_PROCESS.stdout.readline()
             if not line:
-                break
+                time.sleep(0.2)
+                continue
             resp = json.loads(line.strip())
             rid = resp.get("id")
             if rid is not None:
                 with RESP_LOCK:
                     RESP_MAP[rid] = resp
         except Exception:
-            break
+            time.sleep(0.2)
+            continue
 
 
 def call_mcp_tool(tool_name: str, args: dict, timeout: float = 15.0) -> dict:
@@ -119,7 +126,7 @@ def call_mcp_tool(tool_name: str, args: dict, timeout: float = 15.0) -> dict:
 
 def search_web(query: str) -> str:
     """Recherche web via OpenSERP MCP."""
-    result = call_mcp_tool("search", {"query": query, "num_results": 5})
+    result = call_mcp_tool("search", {"text": query, "limit": 5, "engine": "duckduckgo"})
     if "error" in result:
         return ""
     return result.get("result", "")
@@ -160,6 +167,7 @@ class OpenSERPHandler(BaseHTTPRequestHandler):
 def main():
     # Démarrer le thread de lecture MCP
     threading.Thread(target=reader_thread, daemon=True).start()
+    start_mcp()
 
     server = HTTPServer(("127.0.0.1", PORT), OpenSERPHandler)
     print(f"[OpenSERP] HTTP wrapper → http://127.0.0.1:{PORT}")

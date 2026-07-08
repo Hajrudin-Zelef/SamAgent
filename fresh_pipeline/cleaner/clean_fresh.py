@@ -228,7 +228,7 @@ def clean_all():
     total_before = 0
     total_after = 0
 
-    for cat_file in sorted(FRESH_DIR.glob("*.jsonl")):
+    for cat_file in sorted(FRESH_DIR.glob("*.jsonl.gz")):
         cat = cat_file.stem
         print(f"  [{cat}]")
         before, after = clean_category(cat_file)

@@ -3,9 +3,8 @@ Pipeline de recherche multi-niveaux — du plus rapide au plus large.
 Priorité:
   1. RAG local  (.sam/fresh/)        → connaissances pré-collectées
   2. OpenSERP   (localhost:7000)     → recherche web locale gratuite
-  3. TrendsMCP  (API distante)       → tendances 25+ sources
-  4. SearxNG    (localhost:8088)     → méta-recherche auto-hébergée
-  5. DuckDuckGo (API distante)       → fallback gratuit
+  3. SearxNG    (localhost:8100)     → méta-recherche auto-hébergée
+  4. DuckDuckGo (API distante)       → fallback gratuit
 """
 import requests
 from ddgs import DDGS
@@ -41,54 +40,9 @@ def openserp_search(query: str, max_results: int = 5) -> str:
     return ""
 
 
-# ── Niveau 3 : TrendsMCP ──────────────────────────────────
+# ── Niveau 3 : SearxNG ─────────────────────────────────────
 
-TRENDSMCP_KEY = ""  # Mettre ta clé API ici ou dans .env
-
-def trendsmcp_search(query: str) -> str:
-    """Tendances via TrendsMCP API."""
-    if not TRENDSMCP_KEY:
-        try:
-            import os as _os
-            key = _os.environ.get("TRENDSMCP_KEY", "")
-        except Exception:
-            key = ""
-        if not key:
-            return ""
-
-    try:
-        r = requests.post(
-            "https://api.trendsmcp.ai/mcp",
-            headers={
-                "Authorization": f"Bearer {TRENDSMCP_KEY or key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "tools/call",
-                "params": {
-                    "name": "search_trends",
-                    "arguments": {"query": query},
-                },
-            },
-            timeout=10,
-        )
-        if r.status_code == 200:
-            content = r.json().get("result", {}).get("content", [])
-            if content:
-                texts = [c.get("text", "") for c in content if isinstance(c, dict)]
-                result = "\n".join(texts)
-                if result:
-                    return f"[TrendsMCP]\n{result}"
-    except Exception:
-        pass
-    return ""
-
-
-# ── Niveau 4 : SearxNG ─────────────────────────────────────
-
-SEARXNG_URL = "http://localhost:8088"
+SEARXNG_URL = "http://localhost:8100"
 
 def searxng_search(query: str, max_results: int = 5) -> str:
     try:
@@ -109,7 +63,7 @@ def searxng_search(query: str, max_results: int = 5) -> str:
         return ""
 
 
-# ── Niveau 5 : DuckDuckGo ──────────────────────────────────
+# ── Niveau 4 : DuckDuckGo ──────────────────────────────────
 
 def ddg_search(query: str, max_results: int = 5) -> str:
     try:
@@ -139,15 +93,10 @@ def web_search(query: str, max_results: int = 5) -> str:
     if result:
         return result
 
-    # Niveau 3 : TrendsMCP (tendances)
-    result = trendsmcp_search(query)
-    if result:
-        return result
-
-    # Niveau 4 : SearxNG (méta-recherche)
+    # Niveau 3 : SearxNG (méta-recherche locale)
     result = searxng_search(query, max_results)
     if result:
         return result
 
-    # Niveau 5 : DuckDuckGo (fallback)
+    # Niveau 4 : DuckDuckGo (fallback)
     return ddg_search(query, max_results)

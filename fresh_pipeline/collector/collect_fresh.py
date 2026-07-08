@@ -12,6 +12,8 @@ import xml.etree.ElementTree as ET
 import requests
 
 BASE = Path(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+if str(BASE) not in sys.path:
+    sys.path.insert(0, str(BASE))
 FRESH_DIR = BASE / ".sam" / "fresh"
 ARCHIVE_DIR = BASE / ".sam" / "fresh_archive"
 FRESH_DIR.mkdir(parents=True, exist_ok=True)
@@ -40,11 +42,10 @@ TIER_B = {"ArsTechnica", "TechCrunch", "TheVerge", "Wired", "MIT Tech Review",
 RSS_FEEDS = {
     "tech": [
         ("Numerama",      "https://www.numerama.com/feed/",         "B"),
-        ("Clubic",         "https://www.clubic.com/rss/news/",       "C"),
+        ("Clubic",         "https://www.clubic.com/feed/technologies-d-avenir/intelligence-artificielle/rss", "C"),
         ("01Net",          "https://www.01net.com/feed/",            "C"),
         ("PhonAndroid",    "https://www.phonandroid.com/feed/",      "C"),
         ("Frandroid",      "https://www.frandroid.com/feed/",        "B"),
-        ("Cowcotland",     "https://www.cowcotland.com/feed",        "C"),
         ("PauseHardware",  "https://www.canardpc.com/feed/",         "B"),
         ("LesNumériques",  "https://www.lesnumeriques.com/rss.xml",  "C"),
         ("ArsTechnica",    "https://feeds.arstechnica.com/arstechnica/index", "A"),
@@ -54,19 +55,20 @@ RSS_FEEDS = {
         ("HackerNews",     "https://hnrss.org/frontpage",            "A"),
         ("TechRadar",      "https://www.techradar.com/feeds/news",   "C"),
         ("Tom's Hardware", "https://www.tomshardware.com/feeds/all",  "C"),
-        ("LDLClab",        "https://www.ldlc.com/rss/news/",         "C"),
+        ("Presse-citron",  "https://www.presse-citron.net/feed",     "C"),
+        ("Korben",         "https://korben.info/feed",               "C"),
     ],
     "ia": [
         ("HuggingFace Blog", "https://huggingface.co/blog/feed.xml", "A"),
         ("OpenAI Blog",      "https://openai.com/blog/rss.xml",      "A"),
-        ("Anthropic Blog",   "https://www.anthropic.com/feed.xml",   "A"),
-        ("DeepMind Blog",    "https://deepmind.google/blog/feed.xml","A"),
+        ("DeepMind Blog",    "https://deepmind.google/blog/rss.xml",  "A"),
         ("Meta AI Blog",     "https://about.fb.com/feed/",           "B"),
-        ("Stability AI",     "https://stability.ai/blog/rss.xml",    "B"),
-        ("Mistral AI",       "https://mistral.ai/feed.xml",          "A"),
         ("ArXiv AI",         "https://rss.arxiv.org/rss/cs.AI",      "A"),
         ("VentureBeat AI",   "https://venturebeat.com/category/ai/feed/", "B"),
         ("MIT Tech Review",  "https://www.technologyreview.com/feed/", "B"),
+        ("Anthropic Watch",  "https://hnrss.org/newest?q=Anthropic", "A"),
+        ("Mistral Watch",    "https://hnrss.org/newest?q=Mistral+AI", "A"),
+        ("MarkTechPost",     "https://www.marktechpost.com/feed/",   "B"),
     ],
     "cyber": [
         ("BleepingComputer", "https://www.bleepingcomputer.com/feed/", "A"),
@@ -79,15 +81,15 @@ RSS_FEEDS = {
         ("CERT-FR",          "https://www.cert.ssi.gouv.fr/feed/",    "A"),
     ],
     "news": [
-        ("France24 Tech",   "https://www.france24.com/fr/technologies/rss", "C"),
+        ("France24 Tech",   "https://www.france24.com/fr/%C3%A9co-tech/rss", "C"),
         ("LeMonde Tech",    "https://www.lemonde.fr/pixels/rss_full.xml",   "B"),
-        ("Reuters Tech",    "https://www.reutersagency.com/feed/?taxonomy=technology", "C"),
         ("BBC Tech",        "https://feeds.bbci.co.uk/news/technology/rss.xml", "B"),
         ("Opera News Tech", "https://www.operanews.com/tech/feed",  "C"),
+        ("Guardian Tech",   "https://www.theguardian.com/technology/rss", "C"),
     ],
     "sport": [
         ("BasketUSA",       "https://www.basketusa.com/feed/",       "C"),
-        ("L'Équipe NBA",    "https://www.lequipe.fr/rss",            "C"),
+        ("ESPN NBA",        "https://www.espn.com/espn/rss/nba/news","C"),
     ],
     "github": [
         ("GitHubTrending",  "https://github.com/trending",           "A"),
