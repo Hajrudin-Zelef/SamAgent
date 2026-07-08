@@ -290,7 +290,19 @@ function renderAcList() {
 function toggleAcItemMenu(e, id) {
   document.querySelectorAll('.ac-item-dropdown.open').forEach(d => d.classList.remove('open'));
   const drop = document.getElementById('ac-menu-' + id);
-  if (drop) drop.classList.toggle('open');
+  if (!drop) return;
+  // Déplacer dans body pour éviter le clipping
+  if (drop.parentElement !== document.body) {
+    document.body.appendChild(drop);
+  }
+  const btn = e.target.closest('.ac-item-dots');
+  const r = btn.getBoundingClientRect();
+  drop.style.position = 'fixed';
+  drop.style.right = (window.innerWidth - r.right) + 'px';
+  drop.style.bottom = (window.innerHeight - r.top + 4) + 'px';
+  drop.style.top = 'auto';
+  drop.style.left = 'auto';
+  drop.classList.toggle('open');
 }
 function renameAcConv(id) {
   const c = _acConvs[id];
