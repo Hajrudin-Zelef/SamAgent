@@ -11,6 +11,7 @@ from typing import Optional
 BASE = Path(__file__).resolve().parent.parent
 FRESH_DIR = BASE / ".sam" / "fresh"
 CLEAN_DIR = BASE / ".sam" / "fresh_clean"
+ARCHIVE_DIR = BASE / ".sam" / "fresh_archive"
 
 # ── Cache LRU (50 dernières requêtes) ──────────────────────
 _QUERY_CACHE = OrderedDict()
@@ -40,16 +41,16 @@ def _tokenize(text: str) -> list:
 
 def _build_index():
     """Construit l'index TF-IDF sur tous les articles."""
-    global _tfidf_index, _doc_vectors, _index_ready, _articles_cache, _articles_ts
+    global _bm25_docs, _index_ready, _articles_cache, _articles_ts
 
-    # Charger tous les articles (support .gz et .jsonl)
+    # Charger: clean (prioritaire) + archives (historique)
     all_articles = []
+    # D'abord le contenu frais (clean ou raw)
     for data_dir in [CLEAN_DIR, FRESH_DIR]:
-        patterns = ["*.jsonl.gz", "*.jsonl"]
-        for pattern in patterns:
+        for pattern in ["*.jsonl.gz", "*.jsonl"]:
             for fpath in sorted(data_dir.glob(pattern)):
                 if fpath.name.startswith("_"):
-                    continue  # Skip index files
+                    continue
                 try:
                     opener = gzip.open if fpath.suffix == ".gz" else open
                     with opener(fpath, "rt", encoding="utf-8") as f:
@@ -61,7 +62,22 @@ def _build_index():
                 except Exception:
                     continue
         if all_articles:
-            break  # Prend fresh_clean/ en priorité
+            break  # Prend clean en priorité, ignore raw si clean dispo
+    # Puis les archives (toujours)
+    for pattern in ["*.jsonl.gz", "*.jsonl"]:
+        for fpath in sorted(ARCHIVE_DIR.glob(pattern)):
+            if fpath.name.startswith("_"):
+                continue
+            try:
+                opener = gzip.open if fpath.suffix == ".gz" else open
+                with opener(fpath, "rt", encoding="utf-8") as f:
+                    for line in f:
+                        try:
+                            all_articles.append(json.loads(line))
+                        except json.JSONDecodeError:
+                            continue
+            except Exception:
+                continue
 
     _articles_cache["__all__"] = all_articles
     _articles_ts = _time.time()

@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import requests
 
-BASE = Path(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+BASE = Path(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 ARCHIVE_DIR = BASE / ".sam" / "fresh_archive"
 ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(BASE))
