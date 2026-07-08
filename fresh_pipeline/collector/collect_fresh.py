@@ -133,7 +133,7 @@ RELEVANCE_KEYWORDS = {
         "rgpd": 2, "gdpr": 2, "compliance": 1, "iso 27001": 2,
     },
 }
-RELEVANCE_THRESHOLD = 2  # Score minimum pour garder un article
+# QUALITY_THRESHOLD défini plus bas (après _quality_score)
 
 # ══════════════════════════════════════════════════════════════
 # DÉDUPLICATION GLOBALE — hash SHA256 des titres (cross-catégorie)
@@ -170,15 +170,72 @@ def _is_duplicate(title: str) -> bool:
     return False
 
 
-def _relevance_score(title: str, desc: str, category: str) -> int:
-    """Calcule un score de pertinence basé sur les mots-clés."""
+def _source_authority(source_name: str) -> int:
+    """Score d'autorité de la source (1-10)."""
+    if source_name in TIER_A:
+        return 10
+    if source_name in {"ArsTechnica", "TechCrunch", "TheVerge", "Wired", "BBC Tech",
+                       "LeMonde Tech", "DarkReading", "CyberScoop", "VentureBeat AI",
+                       "Frandroid", "PauseHardware", "Stability AI", "Meta AI Blog",
+                       "MIT Tech Review"}:
+        return 7
+    return 4
+
+
+def _freshness_score(date_str: str) -> int:
+    """Score de fraîcheur basé sur la date (1-10)."""
+    if not date_str:
+        return 5  # Date inconnue → neutre
+    try:
+        # Tenter plusieurs formats de date RSS/Atom
+        for fmt in ["%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d",
+                     "%a, %d %b %Y %H:%M:%S %z", "%a, %d %b %Y %H:%M:%S %Z",
+                     "%Y-%m-%dT%H:%M:%SZ"]:
+            try:
+                dt = datetime.strptime(date_str.strip(), fmt)
+                break
+            except ValueError:
+                continue
+        else:
+            return 5
+
+        # Calculer l'âge en heures
+        age_hours = (datetime.now() - dt.replace(tzinfo=None)).total_seconds() / 3600
+        if age_hours <= 6:
+            return 10
+        if age_hours <= 24:
+            return 9
+        if age_hours <= 72:
+            return 7
+        if age_hours <= 168:  # 1 semaine
+            return 5
+        if age_hours <= 720:  # 1 mois
+            return 3
+        return 1
+    except Exception:
+        return 5
+
+
+def _quality_score(title: str, desc: str, source: str, category: str, date_str: str = "") -> int:
+    """Score composite de qualité (1-10).
+    = autorité(30%) + fraîcheur(30%) + pertinence(40%)"""
+    authority = _source_authority(source)
+    freshness = _freshness_score(date_str)
+
     keywords = RELEVANCE_KEYWORDS.get(category, {})
     text = f"{title} {desc}".lower()
-    score = 0
+    kw_score = 0
     for kw, weight in keywords.items():
         if kw in text:
-            score += weight
-    return score
+            kw_score += weight
+    # Normaliser: max ~15 → 10
+    relevance = min(10, int(kw_score * 10 / 15))
+
+    final = int(authority * 0.3 + freshness * 0.3 + relevance * 0.4)
+    return max(1, min(10, final))
+
+
+QUALITY_THRESHOLD = 6  # Score minimum pour garder un article
 
 # ══════════════════════════════════════════════════════════════
 # COLLECTE
@@ -297,8 +354,12 @@ def save_knowledge(all_items):
             if _is_duplicate(item["title"]):
                 total_filtered += 1
                 continue
-            score = _relevance_score(item["title"], item.get("desc", ""), cat)
-            if score >= RELEVANCE_THRESHOLD:
+            score = _quality_score(
+                item["title"], item.get("desc", ""),
+                item.get("source", ""), cat,
+                item.get("date", item.get("pub", ""))
+            )
+            if score >= QUALITY_THRESHOLD:
                 item["_score"] = score
                 unique.append(item)
             else:
