@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 OpenSERP HTTP Wrapper — expose l'API OpenSERP MCP via HTTP.
-Lancement: python3 scripts/openserp_server.py --port 7000
+Lancement: python3 fresh_pipeline/server/openserp_server.py 7000
 Systemd:   samagent-openserp.service
 """
 import subprocess, json, sys, threading, queue, time, os

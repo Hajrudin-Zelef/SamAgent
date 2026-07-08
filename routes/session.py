@@ -785,9 +785,14 @@ def api_stream():
             return
 
         # ── DeepSeek Raisonner ──────────────────────────
-        if provider == "deepseek" and model == "auto":
-            payload["model"] = "deepseek-v4-pro"
+        if provider == "deepseek":
+            if model == "auto":
+                payload["model"] = "deepseek-v4-pro"
+            # Paramètre officiel DeepSeek V4 pour activer/désactiver le raisonnement
+            # (par défaut l'API renvoie thinking=enabled si non précisé — on force explicitement)
+            payload["thinking"] = {"type": "enabled" if thinking_mode else "disabled"}
             if thinking_mode:
+                payload["reasoning_effort"] = effort if effort in ("low", "medium", "high") else "high"
                 payload["max_tokens"] = 8192
 
         effective_model_name = payload.get("model", model)
