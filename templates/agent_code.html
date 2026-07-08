@@ -98,6 +98,16 @@ body{background:var(--ac-bg);color:var(--ac-text);font-family:'Geist','system-ui
 .ac-thinking .dot{width:6px;height:6px;border-radius:50%;background:var(--ac-accent);animation:pulse 1.4s ease-in-out infinite}
 
 @keyframes pulse{0%,100%{opacity:.3;transform:scale(.7)}50%{opacity:1;transform:scale(1.1)}}
+.ac-item-menu{position:relative;flex-shrink:0}
+.ac-item-dots{background:transparent;border:none;color:var(--ac-text3);cursor:pointer;padding:2px;border-radius:4px;display:none;align-items:center;opacity:.6;transition:.12s}
+.ac-item:hover .ac-item-dots{display:flex}
+.ac-item-dots:hover{opacity:1;background:var(--ac-surface2)}
+.ac-item-dropdown{display:none;position:absolute;right:0;bottom:100%;z-index:999;min-width:130px;padding:4px;background:var(--ac-surface);border:1px solid var(--ac-border);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,.6)}
+.ac-item-dropdown.open{display:block}
+.ac-item-dropdown button{display:block;width:100%;padding:7px 12px;border:none;background:transparent;color:var(--ac-text);font-size:12px;text-align:left;cursor:pointer;border-radius:6px;transition:.1s}
+.ac-item-dropdown button:hover{background:var(--ac-surface2)}
+.ac-item-dropdown button.danger{color:#ef4444}
+.ac-item-dropdown button.danger:hover{background:rgba(239,68,68,.1)}
 @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 .cursor-blink{display:inline-block;width:2px;height:1.1em;background:var(--ac-accent);margin-left:2px;vertical-align:text-bottom;animation:bl 1s step-end infinite}
 @keyframes bl{50%{opacity:0}}
@@ -111,6 +121,14 @@ body{background:var(--ac-bg);color:var(--ac-text);font-family:'Geist','system-ui
 .md-body th,.md-body td{border:1px solid var(--ac-border);padding:.3em .6em;text-align:left}
 .md-body th{background:var(--ac-surface2)}
 @media(max-width:700px){ #ac-sidebar{display:none}#ac-msgs{padding:12px}#ac-dock{padding:8px 10px 12px}.ac-msg{max-width:95%;font-size:13px}#ac-shell{border-radius:12px;padding:8px 10px}.ac-mode{padding:3px 10px;font-size:10px}#ac-header{padding:8px 10px}#ac-header h1{font-size:12px}}
+.ac-msg-actions{display:flex;gap:2px;margin-top:6px;opacity:.5;transition:opacity .15s}
+.ac-msg.ai:hover .ac-msg-actions{opacity:1}
+.ac-msg-btn{background:transparent;border:none;color:var(--ac-text3);cursor:pointer;padding:3px 5px;border-radius:5px;display:flex;align-items:center;transition:.12s}
+.ac-msg-btn:hover{background:var(--ac-surface2);color:var(--ac-text)}
+.ac-msg-btn svg{width:14px;height:14px}
+.ac-msg-btn.liked{color:#22c55e}
+.ac-msg-btn.disliked{color:#ef4444}
+.ac-msg-btn.copied{color:#22c55e}
 </style>
 </head>
 <body>
@@ -255,11 +273,34 @@ function renderAcList() {
     const c = _acConvs[id];
     const d = document.createElement('div');
     d.className = 'ac-item' + (id === _acActive ? ' active' : '');
-    d.innerHTML = '<span class="title">' + escHtml(c.title || 'Code') + '</span><button class="del-btn" onclick="event.stopPropagation();delAcConv(\'' + id + '\')">✕</button>';
+    d.innerHTML = '<span class="title">' + escHtml(c.title || 'Code') + '</span>'
+      + '<div class="ac-item-menu">'
+      + '<button class="ac-item-dots" onclick="event.stopPropagation();toggleAcItemMenu(event,\'' + id + '\')">'
+      + '<svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>'
+      + '</button>'
+      + '<div class="ac-item-dropdown" id="ac-menu-' + id + '">'
+      + '<button onclick="event.stopPropagation();renameAcConv(\'' + id + '\')">✎ Renommer</button>'
+      + '<button class="danger" onclick="event.stopPropagation();delAcConv(\'' + id + '\')">✕ Supprimer</button>'
+      + '</div></div>';
     d.onclick = () => switchAcConv(id);
     el.appendChild(d);
   }
 }
+
+function toggleAcItemMenu(e, id) {
+  document.querySelectorAll('.ac-item-dropdown.open').forEach(d => d.classList.remove('open'));
+  const drop = document.getElementById('ac-menu-' + id);
+  if (drop) drop.classList.toggle('open');
+}
+function renameAcConv(id) {
+  const c = _acConvs[id];
+  const name = prompt('Renommer la conversation:', c?.title || 'Code');
+  if (name && name.trim()) { c.title = name.trim(); renderAcList(); persistAcConvs(); }
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('.ac-item-dots') && !e.target.closest('.ac-item-dropdown'))
+    document.querySelectorAll('.ac-item-dropdown.open').forEach(d => d.classList.remove('open'));
+});
 
 function switchAcConv(id) {
   if (id === _acActive) return;
@@ -304,15 +345,7 @@ function renderAcMsgs(msgs) {
   while (el.firstChild) el.removeChild(el.firstChild);
   for (const m of msgs) {
     if (m.role === 'system') continue;
-    const d = document.createElement('div');
-    d.className = 'ac-msg ' + m.role;
-    if (m.role === 'ai') {
-      d.innerHTML = '<div class="md-body">' + marked.parse(m.content || '') + '</div>';
-      enhanceCode(d);
-    } else {
-      d.textContent = m.content || '';
-    }
-    el.appendChild(d);
+    addAcMsg(m.role === 'assistant' ? 'ai' : m.role, m.content || '');
   }
   el.scrollTop = el.scrollHeight;
 }
@@ -351,15 +384,62 @@ function addAcMsg(role, content) {
   hideAcEmpty();
   const el = document.getElementById('ac-msgs');
   const d = document.createElement('div');
-  d.className = 'ac-msg ' + role;
-  if (role === 'ai') {
-    d.innerHTML = '<div class="md-body">' + marked.parse(content) + '</div>';
+  const isAi = role === 'ai' || role === 'assistant';
+  d.className = 'ac-msg ' + (isAi ? 'ai' : 'user');
+  const mid = 'ac-msg-' + Date.now() + '-' + Math.random().toString(36).slice(2,6);
+  if (isAi) {
+    d.innerHTML = '<div class="md-body">' + marked.parse(content) + '</div>'
+      + '<div class="ac-msg-actions" id="' + mid + '-actions" style="display:none">'
+      + '<button class="ac-msg-btn" title="J\'aime" onclick="acMsgLike(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg></button>'
+      + '<button class="ac-msg-btn" title="Je n\'aime pas" onclick="acMsgDislike(this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3H10z"/><path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg></button>'
+      + '<button class="ac-msg-btn" title="Copier" onclick="acMsgCopy(this,\'' + mid + '\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>'
+      + '<button class="ac-msg-btn" title="Réessayer" onclick="acRetry()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.5"/></svg></button>'
+      + '</div>';
     enhanceCode(d);
+    // Afficher les actions au survol
+    d.addEventListener('mouseenter', () => {
+      const a = document.getElementById(mid + '-actions');
+      if (a) a.style.display = 'flex';
+    });
+    d.addEventListener('mouseleave', () => {
+      const a = document.getElementById(mid + '-actions');
+      if (a) a.style.display = 'none';
+    });
   } else {
     d.textContent = content;
   }
   el.appendChild(d);
   el.scrollTop = el.scrollHeight;
+  return d;
+}
+
+function acMsgLike(btn) {
+  btn.closest('.ac-msg-actions').querySelectorAll('.ac-msg-btn').forEach(b => b.classList.remove('liked','disliked'));
+  btn.classList.toggle('liked');
+}
+function acMsgDislike(btn) {
+  btn.closest('.ac-msg-actions').querySelectorAll('.ac-msg-btn').forEach(b => b.classList.remove('liked','disliked'));
+  btn.classList.toggle('disliked');
+}
+function acMsgCopy(btn, mid) {
+  const msg = document.getElementById(mid);
+  const md = msg ? msg.closest('.ac-msg').querySelector('.md-body') : null;
+  if (md) {
+    navigator.clipboard.writeText(md.textContent).then(() => {
+      btn.classList.add('copied');
+      setTimeout(() => btn.classList.remove('copied'), 1500);
+    });
+  }
+}
+function acRetry() {
+  if (_acActive && _acConvs[_acActive]) {
+    const msgs = _acConvs[_acActive].messages;
+    if (msgs.length >= 2) {
+      msgs.pop(); // Retire la dernière réponse AI
+      document.getElementById('ac-msgs').querySelector('.ac-msg.ai:last-child')?.remove();
+      acSend();
+    }
+  }
 }
 
 function renderAcThink(text) {
