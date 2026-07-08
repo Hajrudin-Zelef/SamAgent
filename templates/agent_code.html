@@ -535,6 +535,11 @@ async function acSend() {
     document.getElementById('ac-think')?.removeAttribute('id');
     document.getElementById('ac-think-dot')?.remove();
     if (full) {
+      // Déduplication: si le contenu est dupliqué (motif first half == second half)
+      const h = Math.floor(full.length / 2);
+      if (h > 50 && full.substring(0, h) === full.substring(h, h * 2)) {
+        full = full.substring(0, h);
+      }
       if (liveEl) {
         const md = liveEl.querySelector('.md-body');
         if (md) { md.innerHTML = marked.parse(full); enhanceCode(liveEl); liveEl.scrollIntoView({behavior: 'smooth', block: 'end'}); }
