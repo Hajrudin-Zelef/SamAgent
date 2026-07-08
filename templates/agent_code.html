@@ -277,10 +277,18 @@ function hideAcEmpty() { document.getElementById('ac-empty')?.classList.add('hid
 function renderAcMsgs(msgs) {
   hideAcEmpty();
   const el = document.getElementById('ac-msgs');
-  el.innerHTML = '';
+  while (el.firstChild) el.removeChild(el.firstChild);
   for (const m of msgs) {
     if (m.role === 'system') continue;
-    addAcMsg(m.role, m.content || '');
+    const d = document.createElement('div');
+    d.className = 'ac-msg ' + m.role;
+    if (m.role === 'ai') {
+      d.innerHTML = '<div class="md-body">' + marked.parse(m.content || '') + '</div>';
+      enhanceCode(d);
+    } else {
+      d.textContent = m.content || '';
+    }
+    el.appendChild(d);
   }
   el.scrollTop = el.scrollHeight;
 }
