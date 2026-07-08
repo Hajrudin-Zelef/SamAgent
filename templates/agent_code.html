@@ -479,7 +479,8 @@ async function acSend() {
         const d = line.slice(6).trim();
         if (d === '[DONE]') break;
         try { const obj = JSON.parse(d);
-          if (obj.type === 'thinking' && obj.content) { thinkBuf += obj.content; renderAcThink(thinkBuf); }
+          if (obj._model) { /* info modèle, ignorer */ }
+          else if (obj.type === 'thinking' && obj.content) { thinkBuf += obj.content; renderAcThink(thinkBuf); }
           else if (obj.content) {
             if (thinkBuf) {
               const tb = document.getElementById('ac-think');
